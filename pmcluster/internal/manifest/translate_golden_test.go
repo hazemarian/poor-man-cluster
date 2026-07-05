@@ -77,6 +77,19 @@ func TestTranslate_Golden(t *testing.T) {
 			},
 		},
 		{
+			name: "service-only-secrets",
+			expectedContains: []string{
+				"shopapp-net",
+				"traefik-net",
+				"monitoring-net",
+				"shopapp_session_secret",
+				"shopapp.example.com",
+				"wget -q --spider",
+				"external: true",
+				"node.role == manager",
+			},
+		},
+		{
 			name: "runonce-job",
 			expectedContains: []string{
 				"batch-job-net",

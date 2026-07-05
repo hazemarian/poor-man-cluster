@@ -1,0 +1,58 @@
+networks:
+  shopapp-net:
+    driver: overlay
+  monitoring-net:
+    external: true
+  traefik-net:
+    external: true
+secrets:
+  shopapp_session_secret:
+    external: true
+services:
+  shopapp:
+    deploy:
+      labels:
+        application: shopapp
+        environment: production
+        service: shopapp
+        traefik.docker.network: traefik-net
+        traefik.enable: "true"
+        traefik.http.routers.shopapp-shopapp.entrypoints: websecure
+        traefik.http.routers.shopapp-shopapp.middlewares: cors-default@file
+        traefik.http.routers.shopapp-shopapp.rule: Host(`shopapp.example.com`)
+        traefik.http.routers.shopapp-shopapp.tls: "true"
+        traefik.http.services.shopapp-shopapp.loadbalancer.server.port: "8080"
+        version: v20260705-test
+      placement:
+        constraints:
+        - node.role == manager
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+      update_config:
+        delay: 10s
+        order: start-first
+        parallelism: 1
+    environment:
+      DB_PATH: /app/data/shopapp.db
+      PORT: "8080"
+    healthcheck:
+      interval: 10s
+      retries: 5
+      test:
+      - CMD-SHELL
+      - wget -q --spider http://localhost:8080/health
+      timeout: 5s
+    image: ghcr.io/nextrum-sy/shopapp:v20260705-test
+    networks:
+    - shopapp-net
+    - traefik-net
+    - monitoring-net
+    secrets:
+    - shopapp_session_secret
+    volumes:
+    - shopapp_data:/app/data
+version: "3.9"
+volumes:
+  shopapp_data:
+    driver: local
