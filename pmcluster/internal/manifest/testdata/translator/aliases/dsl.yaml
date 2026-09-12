@@ -1,0 +1,12 @@
+app: bookfair
+env: production
+domain: example.com
+services:
+  api:
+    image: nginx:latest
+    expose:
+      port: 8080
+      host: bookfair-site.${domain}
+      aliases:
+        - bookfair.com
+        - www.${domain}
