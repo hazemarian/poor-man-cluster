@@ -3,8 +3,6 @@ env: production
 domain: example.com
 registry: ghcr.io/nextrum-sy
 version: v20260705-test
-volumes:
-  - shopapp_data
 services:
   shopapp:
     image: ghcr.io/nextrum-sy/shopapp:v20260705-test
