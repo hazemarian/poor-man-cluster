@@ -3,9 +3,20 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries exist from **v0.2.42 onward**. Earlier tags (the project starts at v0.1.0) are in
-`git log` and the release pages — nothing was reconstructed after the fact, because a changelog written from
-memory is worse than one that states its range.
+**Coverage:** entries are complete from **v0.2.371 through v0.2.412**. Below v0.2.371 the file is
+partial: releases with no entry are in `git log` and the release pages, and nothing was reconstructed after
+the fact, because a changelog written from memory is worse than one that states its range.
+
+## v0.2.412 — a task that never started is not evidence of lost data
+
+`serviceRanBefore` treated task state `failed` as proof the container had run, so a first deploy onto a
+node where the bind source was missing was classified as a data directory that had disappeared: the
+repair loop refused to create it, the task failed, and every retry was refused the same way. Measured on
+a real first deploy of a volume service pinned to a non-leader node: `starting container failed … failed
+to populate volume`, state `failed`, refused forever.
+
+`StartedAt` is the discriminator: Docker records it when the container was created and started, and
+leaves it zero when it never got that far. A failed task now only counts if it started.
 
 ## v0.2.411 — the volume-prep channel was reverted and removed
 
@@ -511,6 +522,30 @@ timeout message and why it names services rather than levels, and the retry sche
 
 No behaviour changed — this release is documentation, ADRs and the skill split.
 
+## v0.2.385 — the exit code, not Docker's state-machine word
+
+v0.2.384 fixed the sentence's shape and production immediately showed it still useless:
+
+    timed out after 2m0s waiting for web to become healthy — web: 0/1 running, task failed: "starting"
+
+`starting` is Docker's task `Error` for a container that died during startup — it describes the state
+machine, not the failure. The one fact that survives is the exit code, which the platform was not
+reading: `runtime.ServiceTask` now carries `ExitCode` (`ContainerStatus` is nil for a task that never
+got a container, so it is read defensively — the task list must not panic on a pending task), and the
+diagnosis prints `task failed (exit 1)`.
+
+`informativeTaskError` lists the words that are not causes (`starting`, `prepared`, `ready`, `created`,
+`empty`); anything else — a real Docker reason, an app's own message — is still quoted.
+
+## v0.2.384 — a failure is selected by state, because Docker's `Error` carries progress words too
+
+The live message read `last failed task ready ("prepared")`. Docker sets a task's `Error` to transition
+text too, so filtering candidates on `Error != ""` picked a READY task and labelled it failed.
+
+`failedTask` selects on state (`failed`/`rejected`) only, and the sentence now reads
+`task failed: "task: non-zero exit (1)"` instead of repeating the word twice. A regression test pins the
+case production produced.
+
 ## v0.2.383 — a deploy failure names the service that is down, not the sort that grouped it
 
 `timed out after 2m0s waiting for depends_on level [db, web] to become ready` reads as "a dependency
@@ -531,6 +566,19 @@ Two supporting changes:
 
 Also: the backoff's remaining time is measured against the caller's clock (`b.until.Sub(now)`), not
 the wall — a test with an injected clock exposed `time.Until` answering −8h.
+
+## v0.2.382 — the backoff ladder grows again
+
+Caught by watching the live deployment rather than the tests: three consecutive passes each logged
+`retry_in=120000s` — the first rung, forever.
+
+The escape hatch was keyed on the stack row's `updated_at`, meant to mean "the operator touched this, so
+try now". But recording the failure itself bumps `updated_at` (`RecordStackError` → `SetStackLastError`),
+so every retry looked like an operator action and cleared its own delay.
+
+It is keyed on `current_revision` now: a new revision is a new deploy intent, and that is the only thing
+that should cancel a delay. The test that simulated an operator action via `updated_at` now does it the
+way the platform actually does.
 
 ## v0.2.381 — five things the platform should have said out loud
 
@@ -602,17 +650,6 @@ The OTel writer now always voices a record: the message, or the event's own JSON
 `host.docker.internal:4318` is unreachable from a container on an overlay network (host answers in
 0.6 ms, the container times out). The edge joins `monitoring-net` and exports to
 `http://otel-collector:4318`.
-
-## v0.2.371 — the console logs and traces like every other service
-
-v0.2.371 shipped the instrumentation and delivered nothing: every export failed with
-`Post "http://host.docker.internal:4318/v1/logs": processor export timeout`. The address was the
-obvious one — the collector publishes OTLP on the leader's host network and the edge runs on the
-leader — and it is unreachable from a container on an overlay network. Measured from both sides: the
-host POSTs in 3 ms (200), a container on the same network as the edge times out.
-
-The edge now joins `monitoring-net` and exports to the collector's overlay alias,
-`http://otel-collector:4318`, which answers 200 from a container.
 
 ## v0.2.371 — the console logs and traces like every other service
 
