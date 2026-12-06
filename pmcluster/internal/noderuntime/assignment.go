@@ -149,13 +149,6 @@ func StartAssignmentListener(ctx context.Context, o AssignmentListenerOptions) {
 		GitHub:     o.GitHub,
 		Deregister: o.Deregister,
 		Held:       o.Held,
-		// Volume prep: the leader reads the LIVE swarm spec, so it knows which
-		// node each service was placed on and what it mounts, and says which host
-		// directories this node must have. A nil client leaves the node on the
-		// older repair-only path rather than guessing.
-		VolumeDirs: func(ctx context.Context, node string) []string {
-			return runners.VolumeDirsForNode(ctx, o.Docker, node)
-		},
 		// A worker's RAM exists only in this leader's node-stats rows (the swarm
 		// node list carries none), so the size check is resolved here, on the side
 		// that decides. Unknown RAM allows the runner — see runners.CheckMemoryFit.

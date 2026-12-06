@@ -80,17 +80,6 @@ type Assignment struct {
 	// nothing on exactly the nodes that need it (measured on node-6-w: the setting
 	// said true, the watchdog unit never gained the flag).
 	NodeDockerRestart bool `json:"node_docker_restart"`
-	// VolumeDirs are the HOST directories this node must have for the volumes of
-	// the services assigned to it. pmcluster renders volumes as local-driver binds,
-	// and Docker will not create a bind source, so before this list existed the
-	// only mechanisms were "the daemon makes them on its own machine" and "the node
-	// repairs them a tick after a task was rejected" — both wrong whenever the task
-	// runs somewhere other than the daemon, and the second useless for a path
-	// outside the node's own volume root.
-	//
-	// The node creates these every tick. Assignment is the carrier because it is
-	// the one channel EVERY node pulls, worker or manager.
-	VolumeDirs []string `json:"volume_dirs,omitempty"`
 
 	// It travels in this document because the decision is the operator's, made once
 	// on the leader: a worker that chose for itself would make "what does a job
@@ -274,11 +263,6 @@ type AssignmentService struct {
 	// Held reports whether an operator stopped this runner from the console.
 	// Optional: nil means no roster is available and nothing is ever held.
 	Held func(runnerName string) bool
-	// VolumeDirs returns the host directories the given node must have for the
-	// volumes of the services assigned to it. Optional: nil means the leader does
-	// not know what it deployed (a manager without a store), and the node keeps the
-	// older repair-only behaviour. See volumeprep.go.
-	VolumeDirs func(ctx context.Context, node string) []string
 	// NodeMemory returns a node's total RAM in MiB (known=false when there is no
 	// recent sample). Optional: nil skips the size check, which is what a leader
 	// without a store does. See internal/runners/memory.go.
@@ -377,12 +361,6 @@ func (s *AssignmentService) resolve(ctx context.Context, node string) (Assignmen
 		return a, err
 	}
 	a.IssuedAt = s.now().Unix()
-	// Before every branch below, because a node's directories matter whether or not
-	// it is a runner: the console or a database assigned to it needs them too.
-	if s.VolumeDirs != nil {
-		a.VolumeDirs = s.VolumeDirs(ctx, node)
-	}
-
 	if !a.Enabled {
 		s.sweepRegistration(ctx, node, cfg.Org)
 		return a, nil
