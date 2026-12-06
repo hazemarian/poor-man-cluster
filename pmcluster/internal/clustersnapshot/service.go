@@ -77,11 +77,6 @@ type Body struct {
 	// follower decodes as its own struct: an unknown-key decode leaves empty slices,
 	// and empty slices mean "delete every row".
 	Tables Tables `json:"tables"`
-	// VolumePrep is the per-node projection of the host directories the placed
-	// stacks need, for a follower that has to prepare a disk it cannot see the
-	// rest of the cluster to reason about. Inert: nothing gates on it, and it is
-	// omitted entirely when no stateful service is placed on a hostname.
-	VolumePrep []VolumePrepEntry `json:"volume_prep,omitempty"`
 }
 
 // Tables is the pre-document projection: settings, secrets and users.
@@ -151,11 +146,6 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Computed from the same snapshot the document comes from, so the projection
-	// and the rows can never describe different placements. Leader-only by
-	// construction: this handler is the leader's.
-	volumePrep := VolumePrep(snap.Tables)
-
 	writeJSON(w, http.StatusOK, Body{
 		Version:     snap.Version,
 		GeneratedAt: time.Unix(snap.GeneratedAt, 0).UTC().Format(time.RFC3339),
@@ -166,7 +156,6 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			Secrets:  snap.Secrets,
 			Users:    snap.Users,
 		},
-		VolumePrep: volumePrep,
 	})
 }
 
