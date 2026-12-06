@@ -38,7 +38,7 @@ func newKeysServer(t *testing.T) *httptest.Server {
 	}
 	seedUser(t, st, "admin")
 	srv := httptest.NewServer(New(Deps{
-		Lookup:   &fakeLookup{users: map[string]*auth.User{"tok": {ID: 1, Name: "admin"}}},
+		Lookup:   &fakeLookup{users: map[string]*auth.User{"tok": {ID: 1, Name: "admin", Role: auth.RoleOperator}}},
 		Store:    st,
 		Cipher:   ciph,
 		Configs:  configs.NewLocal(st),
