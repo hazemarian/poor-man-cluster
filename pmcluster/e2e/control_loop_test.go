@@ -109,7 +109,7 @@ func setupControlLoopCluster(t *testing.T) *loopCluster {
 	setReconcileInterval(t, homeDir, "0")
 	// Hermetic storage root (see TestControlPlaneSnapshotE2E): `cluster up` otherwise hardcodes the
 	// root-owned /var/stack/{data,backup}, which a non-root dev host (macOS) cannot create.
-	storageRoot := homeDir + "/stack"
+	storageRoot := e2eVolumeRoot(t)
 	if out, errOut, code := runCmd(t, homeDir, "cluster", "settings", "set", "volume_root="+storageRoot); code != 0 {
 		t.Fatalf("set volume_root exited %d:\n%s\n%s", code, out, errOut)
 	}
@@ -292,7 +292,8 @@ func deployWithRetry(t *testing.T, homeDir, stack, path string) {
 		} else {
 			clearLeftoverStack(t, homeDir, stack)
 		}
-		time.Sleep(3 * time.Second)
+		// No sleep here: both branches above already waited for the blocking object
+		// to leave the store, which is the only thing the next attempt needs.
 	}
 }
 

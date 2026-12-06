@@ -78,7 +78,7 @@ func TestClusterUp(t *testing.T) {
 	// PMCLUSTER_BACKUP_DIR, consumed by every runCmd below) under the temp
 	// HOME. This also keeps a shared-swarm run from binding the platform
 	// stacks to a fixed host path across tests.
-	storageRoot := homeDir + "/stack"
+	storageRoot := e2eVolumeRoot(t)
 	if out, errOut, code := runCmd(t, homeDir, "cluster", "settings", "set", "volume_root="+storageRoot); code != 0 {
 		t.Fatalf("set volume_root exited %d:\n%s\n%s", code, out, errOut)
 	}
@@ -96,7 +96,7 @@ func TestClusterUp(t *testing.T) {
 		// A root under the test's own temp dir. The default (/var/stack/data)
 		// cannot be created by a non-root CI user, and pre-creating it in the
 		// workflow made a platform that never creates its own paths look healthy.
-		"--volume-root=" + homeDir + "/stack",
+		"--volume-root=" + storageRoot,
 		"--domain=" + domain,
 		"--cert=" + certPath,
 		"--key=" + keyPath,
@@ -334,7 +334,12 @@ func TestClusterUp(t *testing.T) {
 		}
 		t.Logf("cluster down output:\n%s", downOut)
 
-		time.Sleep(3 * time.Second)
+		// Assert the outcome instead of sampling it once after a sleep: `cluster
+		// down` returns while Swarm is still converging, and three seconds is a
+		// guess that passes on a fast machine and fails on a loaded one.
+		for _, stack := range []string{"infra", "observability", "backup"} {
+			waitStackGone(t, ctx, stack, 90*time.Second)
+		}
 		stackOut, _ := dockerRunNoFail(ctx, "stack", "ls", "--format", "{{.Name}}")
 		for _, stack := range []string{"infra", "observability", "backup"} {
 			if strings.Contains(stackOut, stack) {
@@ -458,6 +463,84 @@ func dockerRun(ctx context.Context, args ...string) (string, error) {
 // queries where absence is acceptable).
 func dockerRunNoFail(ctx context.Context, args ...string) (string, error) {
 	return dockerRun(ctx, args...)
+}
+
+// waitStackGone blocks until Docker reports that the stack no longer has
+// services, so a teardown cannot leave a landmine for the next run. `stack rm`
+// converges asynchronously: while the store still holds the names, the NEXT
+// deploy fails with "already exists" — usually a run or two later, where it reads
+// as a deploy bug. Pass the context that owns the teardown.
+func waitStackGone(t *testing.T, ctx context.Context, stack string, deadline time.Duration) {
+	t.Helper()
+	deadline = e2eTimeout(deadline)
+	end := time.Now().Add(deadline)
+	var last string
+	for {
+		out, err := dockerRunNoFail(ctx, "stack", "services", "--format", "{{.Name}}", stack)
+		last = strings.TrimSpace(out)
+		// `nothing found in stack` is the answer for a stack no service belongs to
+		// any more; an empty listing with a nil error is the same fact one step later.
+		if err != nil && strings.Contains(out, "nothing found in stack") {
+			return
+		}
+		if err == nil && last == "" {
+			return
+		}
+		if time.Now().After(end) {
+			remaining, _ := dockerRunNoFail(ctx, "stack", "ps", "--format", "{{.Name}}	{{.CurrentState}}", stack)
+			t.Fatalf("stack %s still held %q after %s; the next deploy would collide with a reserved name\n--- stack ps ---\n%s",
+				stack, last, deadline, remaining)
+		}
+		time.Sleep(time.Second)
+	}
+}
+
+// removeSecretWhenReleasable removes a Swarm secret, retrying while a service
+// still references it, and FAILS on expiry. A secret a service holds cannot be
+// removed, and `stack rm` converges asynchronously — the shape this replaces
+// logged the failure and slept over it, so "secret in use" resurfaced only in the
+// NEXT run as "already exists" on create.
+func removeSecretWhenReleasable(t *testing.T, ctx context.Context, name string, deadline time.Duration) {
+	t.Helper()
+	deadline = e2eTimeout(deadline)
+	end := time.Now().Add(deadline)
+	var last string
+	for {
+		out, err := dockerRunNoFail(ctx, "secret", "rm", name)
+		if err == nil || strings.Contains(out, "no such secret") {
+			return
+		}
+		last = strings.TrimSpace(out)
+		if time.Now().After(end) {
+			services, _ := dockerRunNoFail(ctx, "service", "ls", "--format", "{{.Name}}")
+			t.Fatalf("docker secret rm %s still refused after %s: %s\n--- services on this swarm ---\n%s",
+				name, deadline, last, services)
+		}
+		time.Sleep(2 * time.Second)
+	}
+}
+
+// waitServiceListed blocks until Docker's service list contains name: the same
+// claim as a substring check, but waiting for the event instead of sampling it
+// after a fixed sleep. A caller that asserts PRESENCE of something an async
+// deploy creates needs this, or it passes by luck on a fast machine.
+func waitServiceListed(t *testing.T, ctx context.Context, name string, deadline time.Duration) {
+	t.Helper()
+	deadline = e2eTimeout(deadline)
+	end := time.Now().Add(deadline)
+	var last string
+	for {
+		out, err := dockerRunNoFail(ctx, "service", "ls", "--format", "{{.Name}}")
+		last = out
+		if err == nil && strings.Contains(out, name) {
+			return
+		}
+		if time.Now().After(end) {
+			ps, _ := dockerRunNoFail(ctx, "service", "ps", "--no-trunc", name, "--format", "{{.Name}}\t{{.CurrentState}}\t{{.Error}}")
+			t.Fatalf("service %s not listed within %s\n--- service ps ---\n%s\n--- service ls ---\n%s", name, deadline, ps, last)
+		}
+		time.Sleep(time.Second)
+	}
 }
 
 // waitServiceHealthy polls `docker service ls` for <stack>_<service> until

@@ -162,23 +162,10 @@ func TestBackupRestoreE2E(t *testing.T) {
 	// The control loop would reconcile the stacks underneath the assertions.
 	setReconcileInterval(t, homeDir, "0")
 
-	// The volume root must be a path the Docker VM can bind as a volume
-	// DEVICE. t.TempDir() lives under /var/folders on macOS: it exists on the
-	// host, but not at that path inside Docker Desktop's Linux VM, so a service
-	// mounting a volume there never starts and the deploy times out waiting for
-	// a replica. A directory under $HOME is shared at the same absolute path on
-	// every platform. The pmcluster HOME stays in the temp dir — nothing under
-	// it is mounted into a container.
-	homeRoot, err := os.UserHomeDir()
-	if err != nil {
-		t.Fatalf("resolve home dir for the volume root: %v", err)
-	}
-	vmVisibleRoot, err := os.MkdirTemp(homeRoot, ".pmcluster-e2e-stack-")
-	if err != nil {
-		t.Fatalf("create volume-root parent: %v", err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(vmVisibleRoot) })
-	storageRoot := filepath.Join(vmVisibleRoot, "stack")
+	// The volume root has to be a path the Docker VM can bind AND one this
+	// process cannot be asked to delete: e2eVolumeRoot says why. The pmcluster
+	// HOME stays in the temp dir — nothing under it is mounted into a container.
+	storageRoot := e2eVolumeRoot(t)
 	if out, errOut, code := runCmd(t, homeDir, "cluster", "settings", "set", "volume_root="+storageRoot); code != 0 {
 		t.Fatalf("set volume_root exited %d:\n%s\n%s", code, out, errOut)
 	}

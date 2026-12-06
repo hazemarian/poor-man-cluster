@@ -57,7 +57,7 @@ func TestTerminalExecE2E(t *testing.T) {
 	// Hermetic storage root (see TestControlPlaneSnapshotE2E): relocate the
 	// volume root and backup dir under the temp HOME so `cluster up` works on
 	// a non-root dev host.
-	storageRoot := homeDir + "/stack"
+	storageRoot := e2eVolumeRoot(t)
 	if out, errOut, code := runCmd(t, homeDir, "cluster", "settings", "set", "volume_root="+storageRoot); code != 0 {
 		t.Fatalf("set volume_root exited %d:\n%s\n%s", code, out, errOut)
 	}
@@ -65,7 +65,7 @@ func TestTerminalExecE2E(t *testing.T) {
 	certPath, keyPath := generateSelfSignedCert(t, homeDir)
 
 	upOut, upErr, upCode := runCmdCtx(t, ctx, homeDir, "cluster", "up",
-		"--volume-root="+homeDir+"/stack",
+		"--volume-root="+storageRoot,
 		"--domain=example.test",
 		"--cert="+certPath, "--key="+keyPath,
 		"--observability-admin-email=admin@example.test")

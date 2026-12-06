@@ -112,8 +112,11 @@ func TestDeployPipeline(t *testing.T) {
 		if err != nil {
 			t.Logf("docker stack rm: %v\n%s", err, out)
 		}
-
-		time.Sleep(3 * time.Second)
+		// Both names are fixed, so a teardown that gives up quietly makes the NEXT
+		// run's deploy fail with "already exists" — one run later, where it reads as
+		// a deploy bug. Wait for the names to leave the store instead of sleeping.
+		waitStackGone(t, cleanCtx, "e2etest", 90*time.Second)
+		waitStackGone(t, cleanCtx, "e2etest-api", 90*time.Second)
 	})
 
 	manifestV1Path := homeDir + "/manifest_v1.yaml"
@@ -164,7 +167,11 @@ func TestDeployPipeline(t *testing.T) {
 			t.Skip("rev1 not captured from sub-test a — skipping")
 		}
 
-		time.Sleep(2 * time.Second)
+		// A deploy revision is a unix SECOND, so two deploys inside one second are
+		// the same revision by design. A fixed 2 s sleep asserted a guess and left
+		// the same-second case structurally untestable; wait for the clock to leave
+		// rev1's second instead, then assert the revision ADVANCES.
+		waitPastSecond(t, rev1)
 
 		deployOut, deployErr, code := runCmdCtx(t, ctx, homeDir, "deploy", manifestV2Path)
 		combined := deployOut + deployErr
@@ -174,9 +181,9 @@ func TestDeployPipeline(t *testing.T) {
 		t.Logf("deploy v2 output:\n%s", combined)
 
 		rev2 := extractRevisionFromOutput(t, combined)
-		t.Logf("rev2=%d (must differ from rev1=%d)", rev2, rev1)
-		if rev2 == rev1 {
-			t.Errorf("rev2 == rev1 (%d); expected a distinct unix-second revision", rev2)
+		t.Logf("rev2=%d (must advance past rev1=%d)", rev2, rev1)
+		if rev2 <= rev1 {
+			t.Errorf("rev2 = %d did not advance past rev1 = %d; a redeploy must mint a later unix-second revision", rev2, rev1)
 		}
 
 		showOut, _, showCode := runCmdCtx(t, ctx, homeDir, "stack", "show", "e2etest")
@@ -423,6 +430,20 @@ func TestDeployPipeline(t *testing.T) {
 			t.Fatal("serve process did not exit within 8s after SIGTERM")
 		}
 	})
+}
+
+// waitPastSecond blocks until the wall clock has left unix second rev. A deploy
+// revision IS a unix second, so this is the condition a same-second test needs —
+// not a sleep length that happens to clear it on a fast machine.
+func waitPastSecond(t *testing.T, rev int64) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Unix() <= rev {
+		if time.Now().After(deadline) {
+			t.Fatalf("wall clock did not leave unix second %d within 5s (now %d)", rev, time.Now().Unix())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // extractRevisionFromOutput parses the *new* unix-timestamp revision id from

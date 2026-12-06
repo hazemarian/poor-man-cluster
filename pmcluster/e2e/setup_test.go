@@ -54,8 +54,10 @@ func TestSetupWizardFallback(t *testing.T) {
 	t.Logf("pmcluster init OK (home=%s)", homeDir)
 
 	t.Run("cluster up without data falls back to wizard", func(t *testing.T) {
-		// Own volume root: a non-root CI user cannot create /var/stack/data.
-		stdout, stderr, code := runCmd(t, homeDir, "cluster", "up", "--volume-root="+homeDir+"/stack")
+		// Own volume root: a non-root CI user cannot create /var/stack/data, and
+		// the root outlives t.TempDir() (containers write into it as root).
+		storageRoot := e2eVolumeRoot(t)
+		stdout, stderr, code := runCmd(t, homeDir, "cluster", "up", "--volume-root="+storageRoot)
 		if code == 0 {
 			t.Fatalf("cluster up with no data exited 0; want non-zero (falls into wizard, non-TTY)")
 		}
@@ -159,7 +161,7 @@ func TestSetupWizardClusterUp(t *testing.T) {
 	// The volume root is passed as a --volume-root FLAG (not a stored setting):
 	// non-interactive `setup` overwrites the volume_root setting from its
 	// (empty) wizard answers, clobbering anything set via `settings set`.
-	storageRoot := homeDir + "/stack"
+	storageRoot := e2eVolumeRoot(t)
 	t.Setenv("PMCLUSTER_BACKUP_DIR", storageRoot+"/backup")
 
 	// Best-effort cluster teardown on ANY failure path so a mid-test abort can

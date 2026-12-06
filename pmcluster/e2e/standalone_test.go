@@ -75,7 +75,7 @@ func TestSetupWizardNoSSO(t *testing.T) {
 	// The volume root is passed as a --volume-root FLAG (not a stored setting):
 	// non-interactive `setup` overwrites the volume_root setting from its
 	// (empty) wizard answers, clobbering anything set via `settings set`.
-	storageRoot := homeDir + "/stack"
+	storageRoot := e2eVolumeRoot(t)
 	t.Setenv("PMCLUSTER_BACKUP_DIR", storageRoot+"/backup")
 
 	// Best-effort cluster teardown on ANY failure path so a mid-test abort can

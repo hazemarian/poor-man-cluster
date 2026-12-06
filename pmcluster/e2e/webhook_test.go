@@ -228,18 +228,11 @@ func TestWebhookE2E(t *testing.T) {
 		t.Logf("deploy response: stack=%v revision=%v", result["stack"], result["revision"])
 	})
 
-	time.Sleep(3 * time.Second)
-
+	// The webhook answers 202 accepted and deploys in the background, so the
+	// service appearing is an OUTCOME to wait for — a 3 s sleep sampled it once
+	// and passed or failed by how loaded the runner was.
 	t.Run("docker service ls shows whoami-webhook_web", func(t *testing.T) {
-		svcCtx, svcCancel := context.WithTimeout(ctx, 30*time.Second)
-		defer svcCancel()
-		out, err := dockerRun(svcCtx, "service", "ls", "--format", "{{.Name}}")
-		if err != nil {
-			t.Fatalf("docker service ls: %v\n%s", err, out)
-		}
-		if !strings.Contains(out, "whoami-webhook") {
-			t.Errorf("expected 'whoami-webhook' service in docker service ls; got:\n%s", out)
-		}
+		waitServiceListed(t, ctx, "whoami-webhook_web", 120*time.Second)
 	})
 
 	t.Run("wrong signature → 401", func(t *testing.T) {

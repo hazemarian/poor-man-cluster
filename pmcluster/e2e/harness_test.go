@@ -36,6 +36,39 @@ import (
 // defaultTimeoutScale is used when PMCLUSTER_E2E_SLOW is unset or invalid.
 const defaultTimeoutScale = 1.0
 
+// e2eVolumeRoot gives the platform a volume root of its own, OUTSIDE t.TempDir().
+//
+// Two measured reasons, and neither is cosmetic:
+//
+//   - the platform binds container volumes into this tree and a container writes
+//     as root, so the files it creates cannot be unlinked by the test process. As
+//     a t.TempDir() the teardown then fails with "unlinkat …/pmui-data/
+//     pmcluster-ui.db: permission denied" and turns a fully green test RED at
+//     cleanup — a failure that says nothing about the platform;
+//   - on macOS (Docker Desktop) $HOME is shared at the same absolute path inside
+//     the VM, while the temp dir is not, so a bind from there leaves a service
+//     stuck at 0/1.
+//
+// The name is unique per test and per run, so a tree this process cannot remove
+// cannot collide with anything: the leftover is SAID in the log, not swallowed.
+func e2eVolumeRoot(t *testing.T) string {
+	t.Helper()
+	parent, err := os.UserHomeDir()
+	if err != nil {
+		parent = "" // fall back to the system temp dir; the platform still owns the tree
+	}
+	root, err := os.MkdirTemp(parent, ".pmcluster-e2e-stack-")
+	if err != nil {
+		t.Fatalf("create volume root: %v", err)
+	}
+	t.Cleanup(func() {
+		if rmErr := os.RemoveAll(root); rmErr != nil {
+			t.Logf("volume root %s left in place (%v): containers wrote into it as root, so this process cannot unlink those files. The name is unique per test, so nothing collides with it.", root, rmErr)
+		}
+	})
+	return root
+}
+
 // e2eTimeout scales a wait for the current environment.
 //
 // It exists so a slow machine gets a longer timeout instead of a false failure,

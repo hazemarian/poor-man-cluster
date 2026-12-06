@@ -39,7 +39,7 @@ func TestNoControlPlaneConfigE2E(t *testing.T) {
 	homeDir := t.TempDir()
 	runCmd(t, homeDir, "init")
 	setReconcileInterval(t, homeDir, "0")
-	storageRoot := homeDir + "/stack"
+	storageRoot := e2eVolumeRoot(t)
 	if out, errOut, code := runCmd(t, homeDir, "cluster", "settings", "set", "volume_root="+storageRoot); code != 0 {
 		t.Fatalf("set volume_root exited %d:\n%s\n%s", code, out, errOut)
 	}

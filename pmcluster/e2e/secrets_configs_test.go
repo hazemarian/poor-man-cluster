@@ -83,11 +83,12 @@ func TestSecretsConfigsE2E(t *testing.T) {
 		if err != nil {
 			t.Logf("docker stack rm %s: %v\n%s", appName, err, out)
 		}
-		out, err = dockerRun(cleanCtx, "secret", "rm", secretName)
-		if err != nil {
-			t.Logf("docker secret rm %s: %v\n%s", secretName, err, out)
-		}
-		time.Sleep(3 * time.Second)
+		// The secret name is FIXED, so a teardown that only logged its error made the
+		// next run fail at `secret create` with "already exists" — the failure landed
+		// a run late, saying nothing about its cause. Wait for the stack to release
+		// it, then assert the removal.
+		waitStackGone(t, cleanCtx, appName, 90*time.Second)
+		removeSecretWhenReleasable(t, cleanCtx, secretName, 60*time.Second)
 	})
 
 	t.Run("a-secret-create", func(t *testing.T) {
