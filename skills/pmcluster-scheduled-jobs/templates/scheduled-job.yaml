@@ -1,0 +1,56 @@
+# Scheduled job — Pattern A: the container owns its clock.
+#
+# Deploy:  pmcluster deploy deploy/pmcluster/housekeeping.yaml
+# Verify:  pmcluster service logs housekeeping nightly
+#
+# The scheduling lives in the image (--once + an internal loop, or crond).
+# Nothing here makes the control plane aware of the timetable.
+
+app: housekeeping
+env: production
+domain: example.com                 # required by the DSL even for a job-only stack
+version: "1.4.0"
+registry: ghcr.io/acme
+
+secrets:
+  - housekeeping_db_password
+
+services:
+  nightly:
+    image: ${registry}/housekeeping:${version}
+
+    # One clock. Two replicas fire the job twice, independently: there is no
+    # coordination between containers.
+    replicas: 1
+
+    # What the internal loop runs on each fire. The loop itself is the image's
+    # job — a child process per run keeps process state from leaking.
+    command: ["/app/housekeeping", "--once"]
+
+    env:
+      # Containers are UTC. Without this a 03:00 job fires at 06:00 in Istanbul.
+      TZ: Europe/Istanbul
+
+      # Run-level telemetry. Cardinality: never add slot/run-id as metric labels.
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_otel-collector:4318   # prefixed name: shared overlay
+      OTEL_SERVICE_NAME: housekeeping_nightly
+
+    # Required to reach the collector by name: a non-exposed service is NOT on
+    # monitoring-net (only expose.host adds it). Note the trade: membership also
+    # makes the job reachable by every other member of that network.
+    networks: [monitoring-net]
+
+    secrets:
+      - housekeeping_db_password    # mounted at /run/secrets/housekeeping_db_password
+
+    # State for "last successful run" — this is what makes catch-up your own
+    # decision rather than a silent skip.
+    volumes:
+      - housekeeping_state:/var/lib/housekeeping
+
+    # No healthcheck: a scheduler is idle between fires and a probe fails by design.
+
+    # Talk to the app in this stack by its bare name on <stack>_net:
+    #   api:8080 (public via Traefik) or api:9000 (internal, no manifest entry needed).
+    # Add depends_on: [api] only if that service exists in this same manifest —
+    # the deploy path does not reject a dangling reference, so a typo here is silent.
