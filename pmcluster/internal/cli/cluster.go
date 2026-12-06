@@ -98,6 +98,7 @@ func init() {
 	clusterUpCmd.Flags().String("key", "", "path to TLS private key (PEM) — alternative to --acme-email")
 	clusterUpCmd.Flags().String("observability-admin-email", "", "observability admin email (becomes admin login)")
 	clusterUpCmd.Flags().String("traefik-admin-user", "admin", "username for the Traefik dashboard basic-auth")
+	clusterUpCmd.Flags().String("volume-root", "", "host dir every container volume is forced under (default /var/stack/data)")
 	clusterUpCmd.Flags().Bool("force-tls-mode", false, "allow switching TLS mode on an already-installed cluster (cert <-> acme)")
 	clusterUpCmd.Flags().String("swarm-advertise-addr", "", "advertise address passed to `docker swarm init` when this node is not yet in a Swarm (default: auto-detected node IP)")
 	clusterUpCmd.Flags().Bool("tailscale", false, "first node: bring this node onto a private WireGuard tailnet (tailscale CLI required) and init the Swarm advertising the tailnet IPv4")
@@ -447,6 +448,7 @@ func runClusterUp(cmd *cobra.Command, _ []string) error {
 	in.KeyPath, _ = cmd.Flags().GetString("key")
 	in.ObservabilityAdminEmail, _ = cmd.Flags().GetString("observability-admin-email")
 	in.TraefikAdminUser, _ = cmd.Flags().GetString("traefik-admin-user")
+	in.VolumeRoot, _ = cmd.Flags().GetString("volume-root")
 	in.ForceTLSMode, _ = cmd.Flags().GetBool("force-tls-mode")
 	in.ConfigDir = cfg.ConfigDir()
 	in.SwarmAdvertiseAddr, _ = cmd.Flags().GetString("swarm-advertise-addr")
@@ -535,6 +537,15 @@ func runUp(cmd *cobra.Command, cfg *config.Config, in cluster.UpInput) error {
 	}
 	if in.VolumeRoot == "" {
 		in.VolumeRoot = st.SettingDefault(ctx, cluster.SettingVolumeRoot(), "")
+	} else if st.SettingDefault(ctx, cluster.SettingVolumeRoot(), "") != in.VolumeRoot {
+		// A root handed in on the command line (--volume-root) has to become the
+		// stored setting, not just this run's render input: every other reader of
+		// the root — the daemon's convergence pass, the backup agent, app deploys —
+		// reads the SETTING, so rendering this run's platform stacks under a root
+		// the store does not know would drift them back on the first reconcile.
+		if err := st.SetSetting(ctx, cluster.SettingVolumeRoot(), in.VolumeRoot); err != nil {
+			return fmt.Errorf("persist volume_root: %w", err)
+		}
 	}
 
 	cipher, err := credentials.Open(cfg.EncryptionKeyPath())

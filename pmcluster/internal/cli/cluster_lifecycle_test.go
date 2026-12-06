@@ -27,6 +27,30 @@ func TestClusterResetCmdRegistered(t *testing.T) {
 	}
 }
 
+// TestClusterUpVolumeRootFlagRegistered pins `cluster up --volume-root`. The
+// e2e suite gives itself a writable root with this flag (a non-root CI user
+// cannot create /var/stack/data), and while the flag was missing the tests
+// failed in seconds inside cobra's argument parsing — which reads like an
+// infrastructure failure, not a missing registration.
+func TestClusterUpVolumeRootFlagRegistered(t *testing.T) {
+	f := clusterUpCmd.Flags().Lookup("volume-root")
+	if f == nil {
+		t.Fatal("`cluster up` missing --volume-root flag")
+	}
+	if f.Value.Type() != "string" || f.DefValue != "" {
+		t.Errorf("--volume-root is %s with default %q, want an empty string (the store or the bundled default resolves the root)", f.Value.Type(), f.DefValue)
+	}
+	// Same flag, same meaning as the wizard's: `setup --volume-root` persists the
+	// root and hands off to `cluster up`, so the two must not drift apart.
+	wiz := setupCmd.Flags().Lookup("volume-root")
+	if wiz == nil {
+		t.Fatal("`setup` missing --volume-root flag")
+	}
+	if wiz.Usage != f.Usage {
+		t.Errorf("--volume-root help drifted:\n  setup:       %q\n  cluster up:  %q", wiz.Usage, f.Usage)
+	}
+}
+
 // TestRunClusterDown_RequiresConfirmation verifies the cheap pre-docker run
 // path: without --yes, `cluster down` refuses before touching Docker.
 func TestRunClusterDown_RequiresConfirmation(t *testing.T) {

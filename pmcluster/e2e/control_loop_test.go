@@ -118,6 +118,7 @@ func setupControlLoopCluster(t *testing.T) *loopCluster {
 
 	upOut, upErr, upCode := runCmdCtx(t, ctx, homeDir,
 		"cluster", "up",
+		"--volume-root="+storageRoot,
 		"--domain=example.test",
 		"--cert="+certPath, "--key="+keyPath,
 		"--observability-admin-email=admin@example.test")
