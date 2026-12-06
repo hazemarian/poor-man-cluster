@@ -471,7 +471,9 @@ func TestStackScopedTokenHTTP(t *testing.T) {
 			want         int
 		}{
 			{http.MethodGet, "/api/me", nil, http.StatusOK},
-			{http.MethodGet, "/api/cluster/settings", nil, http.StatusOK},
+			// Settings embed credentials, so the document is admin-only. An
+			// operator-tier token used to read it; that was the exposure.
+			{http.MethodGet, "/api/cluster/settings", nil, http.StatusForbidden},
 			{http.MethodGet, "/api/stacks", nil, http.StatusOK},
 			{http.MethodGet, "/api/stacks/other", nil, http.StatusOK},
 			{http.MethodPost, "/api/stacks/other/sync", nil, http.StatusOK},

@@ -273,8 +273,8 @@ func New(d Deps) http.Handler {
 				// password, webhook secrets - so a viewer token must not read them.
 				// Operators keep it: they already hold the console's secrets tier,
 				// and support work needs the document. Admin-only would break the
-				// scope contract the token tests encode.
-				r.With(auth.RequireRole(auth.RoleOperator)).Group(func(ar chi.Router) {
+				// scope contract the token tests encode: settings are admin-only.
+				r.With(auth.RequireRole(auth.RoleAdmin)).Group(func(ar chi.Router) {
 					(&settings.HTTP{Svc: d.Settings}).Mount(ar)
 				})
 				(&usage.HTTP{Svc: d.Usage}).Mount(r)
