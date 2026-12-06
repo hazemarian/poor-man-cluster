@@ -19,6 +19,7 @@ the [whitepaper](whitepaper.md).
 | Click through the UI (console pages, badges) | [`console.md`](console.md) |
 | Run stateful services and databases safely | [`storage-and-databases.md`](storage-and-databases.md) |
 | Back up and restore: the volume, the run, retention, restore, what it guarantees | [`backup.md`](backup.md) |
+| Run something on a schedule (and why the control plane does not) | [`scheduled-jobs.md`](scheduled-jobs.md) |
 | Answer "is this platform healthy right now?" | [`health.md`](health.md) |
 | Wire up nodes, DNS, a load balancer, the firewall | [`network-topology.md`](network-topology.md) |
 | Read logs, metrics and traces, or find out where the daemon sends its own telemetry | [the observability chapter](../pmcluster/docs/observability.md) |
@@ -53,6 +54,7 @@ the [whitepaper](whitepaper.md).
 | `tls.md` | ACME vs operator-supplied, in-place main-cert rotation, per-host customer-domain certs |
 | `settings.md` | The cluster-settings catalogue: every key the daemon accepts, its default, who sets it, and how a change reaches the swarm |
 | `console.md` | The operator console: every page, auth model, status badges |
+| `scheduled-jobs.md` | Periodic work: the clock lives in the container, not the control plane; two patterns, the traps, how to monitor runs and alert on absence |
 | `storage-and-databases.md` | Storage nodes and auto-placement, the Path 1 decision, storage matrix, DB strategies, moving/failing over a stack — backups live in `backup.md` |
 | `health.md` | `pmcluster doctor`: every health check, what it measures and what it cannot see — the cluster-mirror drill, the offsite re-read, version skew across managers, and why a node can be missing from Node resources (the supervised self-telemetry probe, the bounded node-stats file) |
 | `backup.md` | **The** backup chapter: the snapshot-capable volume and its repair, the hourly run (no freeze, and why), what an artifact is, what "verified" means per engine, the three destinations, retention, discovery, restore, the failure modes seen in production, what is not built, and the open questions |
