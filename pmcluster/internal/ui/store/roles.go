@@ -28,6 +28,9 @@ const (
 	PermDeploy         = "stacks.deploy"
 	PermOperate        = "stacks.operate"
 	PermSecretsWrite   = "secrets.write"
+	// Reading a secret's plaintext is its own permission: writing a secret and
+	// being trusted to see every value back are different amounts of trust.
+	PermSecretsReveal  = "secrets.reveal"
 	PermBackups        = "backups.manage"
 	PermShells         = "shells.open"
 	PermPlatformConfig = "platform.configure"
@@ -43,6 +46,7 @@ var permissions = []Permission{
 	{PermDeploy, "Stacks", "Deploy a stack, sync it with its repo, roll it back, move it."},
 	{PermOperate, "Stacks", "Restart or scale services, acknowledge a failover, remove a stack."},
 	{PermSecretsWrite, "Stacks", "Create and edit a stack's configs and secrets."},
+	{PermSecretsReveal, "Secrets", "Read a secret's plaintext value."},
 	{PermBackups, "Backups", "Take a backup, restore one, run the restore drill."},
 	{PermShells, "Terminal", "Open an interactive shell in a stack's network."},
 	{PermPlatformConfig, "Platform", "Rotate TLS certificates, manage webhooks and registries."},

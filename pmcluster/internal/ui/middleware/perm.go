@@ -35,6 +35,11 @@ type routeRule struct {
 // routeRules is ordered: the first match wins, so put the specific ones first.
 var routeRules = []routeRule{
 	// Access management.
+	// Revealing a secret is checked before the stack and settings rules, because
+	// reading a plaintext is narrower than either surface: an operator who may
+	// edit a stack's secrets is not automatically trusted with their values.
+	{Prefix: "/stacks", Contains: []string{"/secrets/reveal/"}, Perm: store.PermSecretsReveal},
+	{Prefix: "/settings", Contains: []string{"/secrets/reveal/"}, Perm: store.PermSecretsReveal},
 	{Prefix: "/roles", Perm: store.PermRoles},
 	{Prefix: "/users", Perm: store.PermUsers},
 	{Prefix: "/apikeys", Perm: store.PermKeys},
