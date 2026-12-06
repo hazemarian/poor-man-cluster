@@ -19,6 +19,7 @@ the [whitepaper](whitepaper.md).
 | Click through the UI (console pages, badges) | [`console.md`](console.md) |
 | Run stateful services and databases safely | [`storage-and-databases.md`](storage-and-databases.md) |
 | Back up and restore: the volume, the run, retention, restore, what it guarantees | [`backup.md`](backup.md) |
+| Understand a deploy end to end, and why a new volume's first task is rejected | [`deployment-lifecycle.md`](deployment-lifecycle.md) |
 | Run something on a schedule (and why the control plane does not) | [`scheduled-jobs.md`](scheduled-jobs.md) |
 | Answer "is this platform healthy right now?" | [`health.md`](health.md) |
 | Wire up nodes, DNS, a load balancer, the firewall | [`network-topology.md`](network-topology.md) |
@@ -57,6 +58,7 @@ the [whitepaper](whitepaper.md).
 | `tls.md` | ACME vs operator-supplied, in-place main-cert rotation, per-host customer-domain certs |
 | `settings.md` | The cluster-settings catalogue: every key the daemon accepts, its default, who sets it, and how a change reaches the swarm |
 | `console.md` | The operator console: every page, auth model, status badges |
+| `deployment-lifecycle.md` | The deploy cycle and the control loop, leader and storage node, as diagrams; the rejected first task as the provisioning step, health and backoff, failover, and how to read a stuck deploy |
 | `scheduled-jobs.md` | Periodic work: the clock lives in the container, not the control plane; two patterns, the traps, how to monitor runs and alert on absence |
 | `limitations.md` | The boundary, stated plainly: no scheduler in the control plane, no network policy, no autoscaling, no PITR, single tenant, single region — and why each is that way |
 | `storage-and-databases.md` | Storage nodes and auto-placement, the Path 1 decision, storage matrix, DB strategies, moving/failing over a stack — backups live in `backup.md` |
