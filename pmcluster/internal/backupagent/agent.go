@@ -1040,6 +1040,15 @@ func WritePlan(p string, plan Plan) error {
 	if err != nil {
 		return err
 	}
+	// The cache's directory is this package's to create: nothing else owns it, and
+	// a fresh node has no /var/lib/pmcluster-backup yet. Without this the first run
+	// on a new host logs "backup plan not published" and falls back to listing the
+	// volume root - correct data, silently degraded behaviour.
+	if dir := filepath.Dir(p); dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
 	tmp := p + ".tmp"
 	if err := os.WriteFile(tmp, append(b, '\n'), 0o644); err != nil {
 		return err
