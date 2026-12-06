@@ -48,25 +48,6 @@ type reportResponse struct {
 	Ignored string `json:"ignored,omitempty"`
 }
 
-// Report is the document a node posts: the sample it measured, plus the
-// decisions it made about its own volume directories. VolumeChecks is optional,
-// so a node that sends only the sample decodes exactly as before.
-type Report struct {
-	nodestat.Sample
-	VolumeChecks []VolumeCheck `json:"volume_checks,omitempty"`
-}
-
-// refusedPaths names the directories this report refused to create, in report order.
-func (r Report) refusedPaths() []string {
-	var out []string
-	for _, c := range r.VolumeChecks {
-		if c.State == VolumeRefused {
-			out = append(out, c.Path)
-		}
-	}
-	return out
-}
-
 // ServeHTTP accepts one node sample.
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -93,12 +74,11 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var rep Report
-	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&rep); err != nil {
+	var smp nodestat.Sample
+	if err := json.NewDecoder(io.LimitReader(r.Body, maxBody)).Decode(&smp); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "decode: " + err.Error()})
 		return
 	}
-	smp := rep.Sample
 
 	// The certificate decides which row this is. A claim that disagrees is recorded as
 	// ignored so a misconfigured node is visible instead of silently winning.
@@ -118,12 +98,6 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err := s.Store.UpsertNodeStats(r.Context(), []nodestat.Stat{st}, now.Unix()); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "store: " + err.Error()})
 		return
-	}
-	// Refusals are not stored, so the leader's log is where they surface: each one
-	// is a volume directory that was there and is not, on the node that needs it.
-	if refused := rep.refusedPaths(); len(refused) > 0 {
-		s.Log.Warn().Str("node", node).Strs("paths", refused).
-			Msg("node report: volume directories refused; the parent exists, so the directory was removed and it is left absent")
 	}
 	// No relay to the collector here. Each node's daemon exports its own sample straight
 	// to the collector (internal/cli/nodestat.go) — the collector is a proxy in front of
