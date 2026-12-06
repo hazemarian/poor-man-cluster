@@ -75,37 +75,39 @@ Run from a checkout (needs `gh` and `ssh`). It downloads `pmcluster-<version>-li
 |---|---|---|
 | `PMCLUSTER_NODES` | *(empty)* | Comma-separated node IPs. **Pass this in practice** — see the discovery caveat below. Selects *which* nodes to touch; the restart order is still derived from the swarm when a seed answers. |
 | `PMCLUSTER_SEED` | *(empty)* | One reachable node to discover the swarm from; used only when `PMCLUSTER_NODES` is empty (and as the ordering seed when it is set). |
-| `PMCLUSTER_SSH_KEY` | `~/.ssh/pmcluster_ed25519` | SSH private key. |
+| `PMCLUSTER_SSH_KEY` | `~/.ssh/id_ed25519_cluster` | SSH private key. |
 | `PMCLUSTER_SSH_USER` | `root` | SSH user for every node. Set to `deployer` for the deployer node. |
 
 **Ordering:** workers and follower managers are upgraded **before the leader**, which goes last, so the swarm never loses its only manager mid-upgrade. This is a safety property, not a preference: even with `PMCLUSTER_NODES` set, the script reads each node's role from the swarm and reorders the list — falling back to the stated order (never aborting) only if the swarm cannot be read.
 
 **Failure semantics:** every step that can fail is fatal. If any node's copy or install fails, the script sets `FAILED`, finishes the loop, and exits non-zero (`✖ upgrade incomplete — some nodes are still on the old binary`) — a partial upgrade never passes silently. The copy is deliberately separate from **and strictly before** the install, so a copy failure leaves that node byte-for-byte untouched and prints `copy FAILED … nothing changed on this node`. A half-upgraded cluster is treated as worse than an un-upgraded one.
 
-**The two production targets** (hard-won access facts — do not re-derive them):
+**The two deployment shapes** (the access facts are general; the inventory is not):
 
-- **Production swarm** — nodes `203.0.113.10` (leader), `203.0.113.11`, `203.0.113.12`, and worker `203.0.113.13`; key `~/.ssh/pmcluster_ed25519`; user `root`.
-- **deployer** — single-node manager at `198.51.100.10`, hostname `node-b`; key `~/.ssh/pmcluster_alt_ed25519`; user **`deployer`** (not root); **passwordless `sudo -n` required**; sshd has the **SFTP subsystem disabled**; login shell is **zsh**.
+Node lists, key paths and account names are **per-deployment and belong in a private file, never in the repo**. The addresses below use the documentation range (RFC 5737) and are not real hosts.
+
+- **Multi-node managers** — several nodes behind one leader; key under `~/.ssh/`, user `root`.
+- **Single node, non-root account** — one manager, a regular account, `sudo -n` over SSH.
 
 ```bash
-# production swarm (followers-first order; the leader is listed last)
+# multi-node (followers-first order; the leader is listed last)
 PMCLUSTER_NODES=203.0.113.11,203.0.113.12,203.0.113.13,203.0.113.10 \
-  PMCLUSTER_SSH_KEY=~/.ssh/pmcluster_ed25519 \
-  pmcluster/hack/upgrade-nodes.sh v0.2.213
+  PMCLUSTER_SSH_KEY=~/.ssh/id_ed25519_cluster \
+  pmcluster/hack/upgrade-nodes.sh <version>
 
-# deployer (single node, non-root user)
-PMCLUSTER_NODES=198.51.100.10 PMCLUSTER_SSH_USER=deployer \
-  PMCLUSTER_SSH_KEY=~/.ssh/pmcluster_alt_ed25519 \
-  pmcluster/hack/upgrade-nodes.sh v0.2.213
+# single node, non-root user (needs passwordless sudo)
+PMCLUSTER_NODES=203.0.113.20 PMCLUSTER_SSH_USER=deployer \
+  PMCLUSTER_SSH_KEY=~/.ssh/id_ed25519_solo \
+  pmcluster/hack/upgrade-nodes.sh <version>
 ```
 
 > **Always pass `PMCLUSTER_NODES`.** Discovery reads each node's `Status.Addr`, which on these clusters is the swarm-**internal** address (`10.7.224.x`) — unreachable from outside. The script discovers them happily and then cannot SSH to a single one (it now prints a warning on stderr saying exactly this). Pass the public IPs explicitly, or set `PMCLUSTER_SEED` to a host from which those internal addresses do resolve.
 
 #### Traps that cost real time — read before debugging a failed upgrade
 
-1. **The user is `deployer`, not `root`, and `node-b` is the hostname, not a username.** deployer's sshd accepts only the `deployer` account; it does not accept `root`. Sending the correct key to the wrong user fails as `Permission denied (publickey)` — **indistinguishable from a missing or wrong key**, so the obvious move is to re-check the key path when the real problem is the username.
-2. **`scp` needs the SFTP subsystem.** deployer has it disabled, so a copy over `scp` fails with `scp: Connection closed`. On OpenSSH 9.x that message also looks like an auth refusal or a fail2ban ban — it is neither, and it sends you into `sshd_config` and firewall rules that were never the problem. The script's **primary copy path is `ssh "$host" "cat > /tmp/pmcluster.new" < "$BIN"`** (the exec channel only, so it works wherever `ssh` works); `scp -O` (legacy SCP protocol, also skips SFTP) is a **fallback only**. `scp` is never the primary path.
-3. **zsh does not word-split unquoted variables.** deployer's login shell is zsh, and zsh does not split an unquoted parameter. The `SUDO="sudo -n"; $SUDO install …` indirection therefore tried to exec a command named literally `sudo -n` and died with `zsh: command not found: sudo -n` — so the non-root install and `systemctl restart` never ran. (The same bug sat in the single-quoted `cluster update` one-liner, where the failure was piped into `grep | tail`, exited 0, and silently skipped the reconcile.) Privileged steps are now written out once per branch — `if [ "$(id -u)" -eq 0 ]; then install …; else sudo -n install …; fi` — which cannot depend on any shell's splitting behaviour.
+1. **A wrong account and a wrong key produce the same error.** A single-node deployment often accepts only its own account and refuses `root` entirely. Sending the correct key to the wrong user fails as `Permission denied (publickey)` — **indistinguishable from a missing or wrong key**, so the obvious move is to re-check the key path when the real problem is the username.
+2. **`scp` needs the SFTP subsystem.** Where sshd disables it, a copy over `scp` fails with `scp: Connection closed`. On OpenSSH 9.x that message also looks like an auth refusal or a fail2ban ban — it is neither, and it sends you into `sshd_config` and firewall rules that were never the problem. The script's **primary copy path is `ssh "$host" "cat > /tmp/pmcluster.new" < "$BIN"`** (the exec channel only, so it works wherever `ssh` works); `scp -O` (legacy SCP protocol, also skips SFTP) is a **fallback only**. `scp` is never the primary path.
+3. **zsh does not word-split unquoted variables.** The remote login shell is the account's own; where it is zsh, an unquoted parameter is never split. The `SUDO="sudo -n"; $SUDO install …` indirection therefore tried to exec a command named literally `sudo -n` and died with `zsh: command not found: sudo -n` — so the non-root install and `systemctl restart` never ran. (The same bug sat in the single-quoted `cluster update` one-liner, where the failure was piped into `grep | tail`, exited 0, and silently skipped the reconcile.) Privileged steps are now written out once per branch — `if [ "$(id -u)" -eq 0 ]; then install …; else sudo -n install …; fi` — which cannot depend on any shell's splitting behaviour.
 
 #### 3. Reconcile the platform
 

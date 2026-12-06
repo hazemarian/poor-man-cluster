@@ -49,3 +49,6 @@ pmcluster/pmcluster
 
 # Agent tooling state (contains local tokens); never commit
 .claude/
+
+# Per-deployment inventory: real addresses, keys and accounts never ship
+INVENTORY.md

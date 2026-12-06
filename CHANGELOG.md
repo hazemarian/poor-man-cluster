@@ -3,6 +3,10 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
+**Coverage:** entries exist from **v0.2.42 onward**. Earlier tags (the project starts at v0.1.0) are in
+`git log` and the release pages — nothing was reconstructed after the fact, because a changelog written from
+memory is worse than one that states its range.
+
 ## v0.2.409 — the address is editable where it is shown
 
 The list showed an address column that no form could set: the invite form collected
@@ -948,10 +952,10 @@ platform state is what ADR 0005/0006 removed — but a manual export: the leader
   `backup create` finds no local agent" and implemented it *below* an
   `if raw == "" { return nil }` — and every fresh install starts empty, so the leader rule, the
   label stamping and the label adoption never ran on exactly the clusters that had never
-  configured anything. Measured on deployer: one manager, hourly backups succeeding and verified,
+  configured anything. Measured on solo: one manager, hourly backups succeeding and verified,
   `storage_nodes` empty, no `pmcluster.storage` label, and `doctor` failing backup coverage
   with "not a storage node" — which read like the data was unbacked when it was. The same three
-  lines appended the leader as `raw + "," + host`, persisting a leading comma (`,node-b`)
+  lines appended the leader as `raw + "," + host`, persisting a leading comma (`,solo-host`)
   into a setting the console shows verbatim; `appendStorageNode` joins properly.
 - **The loop-mode image follows the configured volume root.** Designating the leader made the
   convergence provision on every fresh cluster, at the hardcoded `/var/lib/pmcluster/app-data.img`
@@ -1019,7 +1023,7 @@ it. Two things fell out of doing it — a real deploy bug and a sturdier upgrade
 
 Two more, found on the way:
 
-- **A platform stack that empties is removed, not skipped.** Deploying this to deployer showed
+- **A platform stack that empties is removed, not skipped.** Deploying this to solo showed
   `control-plane-backup` still 1/1 after the update that deleted it: `backup` now renders an
   empty document, and the reconcile treated "renders no services" as nothing-to-do. The
   render is the statement of what should exist, so an empty one over a live stack calls
@@ -2937,10 +2941,10 @@ New dependency: `github.com/modelcontextprotocol/go-sdk` v1.8.0 (Apache-2.0).
 ### The non-root install path split a variable that zsh does not split
 
 `v0.2.212` escaped `\$SUDO` so it would expand *on the node* rather than locally — but expansion was only
-half the problem. The remote login shell is the user's own, and on deployer that is **zsh**, which does not
+half the problem. The remote login shell is the user's own, and on solo that is **zsh**, which does not
 word-split an unquoted parameter. `SUDO="sudo -n"; $SUDO install …` therefore tried to exec a command
 named literally `sudo -n` and failed with `zsh: command not found: sudo -n`, so the non-root install and
-`systemctl restart` had **never** worked; deployer upgraded only by hand. The privileged steps are now written
+`systemctl restart` had **never** worked; solo upgraded only by hand. The privileged steps are now written
 out once per branch (`if [ "$(id -u)" -eq 0 ]; then install …; else sudo -n install …; fi`), which cannot
 depend on any shell's splitting behaviour. The same bug sat in the single-quoted `pmcluster cluster update`
 one-liner at the end: identical `$SUDO` word, identical zsh failure, and because its output is piped
@@ -2948,7 +2952,7 @@ through `grep | tail` it exited 0 and the reconcile was silently skipped — tha
 
 ### Discovery is not a reachability check
 
-`docker node inspect … {{.Status.Addr}}` is the swarm's **internal** address. On the deployer deployment the
+`docker node inspect … {{.Status.Addr}}` is the swarm's **internal** address. On the solo deployment the
 nodes answer `10.7.224.x`, routable between the nodes and nowhere else, so the discovered list could only
 ever time out from the machine running the script. The addresses remain correct for **role ordering**
 (workers, then follower managers, leader last), so discovery stays — but it now warns, on stderr, that the
@@ -2964,7 +2968,7 @@ the stated order (never aborting) if the swarm cannot be read.
 
 `v0.2.210` added `sudo -n` for deployments that do not log in as root — and the `$SUDO` in the install and
 restart lines sat inside a **double-quoted** ssh argument, so it expanded *locally*, where it is unset, and
-`set -u` aborted with `SUDO: unbound variable`. The privilege escalation was decorative. deployer only upgraded
+`set -u` aborted with `SUDO: unbound variable`. The privilege escalation was decorative. solo only upgraded
 because those steps were run by hand. Escaped (`\$SUDO`) in the double-quoted block; left bare in the
 single-quoted reconcile command, where it *is* evaluated on the node. Both verified with `bash -n`.
 
@@ -3000,26 +3004,26 @@ tests asserting `network-create:backup_net` precedes `deploy:backup`.
 
 **Copy the binary over SSH, not scp — and the guard earned its keep.**
 
-The first deployer upgrade discovered its node, verified the release checksum, then failed at
+The first solo upgrade discovered its node, verified the release checksum, then failed at
 `scp: Connection closed`. On OpenSSH 9.x `scp` uses the SFTP subsystem; a host with `Subsystem sftp` disabled
 rejects it in a way that reads like an auth failure or fail2ban and is neither. The binary now goes over with
 `ssh … "cat > /tmp/pmcluster.new" < "$BIN"`, which needs no subsystem.
 
 What did *not* happen matters as much: the script noticed, reported "nothing changed on this node", and exited
-non-zero. deployer stayed at v0.2.181 with every service at 1/1. A deploy script's value is largely in what it
+non-zero. solo stayed at v0.2.181 with every service at 1/1. A deploy script's value is largely in what it
 refuses to do.
 
 ## v0.2.210 (2026-10-16)
 
 **The upgrade script works on a deployment that does not log in as root.**
 
-deployer runs as `deployer` with passwordless sudo, and a single-node swarm — no second manager to absorb a
+solo runs as `solo` with passwordless sudo, and a single-node swarm — no second manager to absorb a
 mistake. The script assumed `root` for three privileged steps: staging the binary (into `/root`, unwritable by
 a normal user), `install` into `/usr/local/bin`, and `systemctl restart`. It now takes `PMCLUSTER_SSH_USER`,
 stages in `/tmp`, and routes privileged steps through `sudo -n` **only when it is not already root**, so the
 same script serves both without a second code path.
 
-Learned the hard way in this session's deployer attempts: the username is `deployer` — `node-b` is the
+Learned the hard way in this session's solo attempts: the username is `solo` — `solo-host` is the
 *hostname*, and `root` is simply not accepted, so the right key sent to the wrong user reads exactly like a
 missing key. That is what the earlier "key refused" findings actually were.
 
@@ -4336,7 +4340,7 @@ Reconcile: a partially applied platform deploy counts as drift (BUG-017 follow-u
   "in sync" (so the first update after upgrading would not storm through every stack).
   That was too lenient: when only **some** services in a stack carry the label the stack
   was left partially applied — e.g. a `docker stack deploy` cut off mid-flight because
-  the daemon restarted during an install. Hit live on deployer: `backup_volume-backup` and
+  the daemon restarted during an install. Hit live on solo: `backup_volume-backup` and
   `backup_control-plane-backup` were left unstamped while `backup_seaweedfs` was stamped,
   and the drift went unnoticed. A mixed label state is now reported as
   **"some services are missing the rendered-hash label (partial deploy)"** and re-applied.

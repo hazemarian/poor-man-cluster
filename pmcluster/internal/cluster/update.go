@@ -670,7 +670,7 @@ func Update(ctx context.Context, deps UpdateDeps, in UpdateInput) (*UpdateResult
 				//
 				// BUT an empty render over a LIVE stack means the render just lost its
 				// last service — a retired one. Skipping there leaves it running
-				// forever: measured on deployer, where `backup` rendered nothing after
+				// forever: measured on solo, where `backup` rendered nothing after
 				// `control-plane-backup` was deleted from the template and the service
 				// stayed 1/1 across the update that removed it. The render is the
 				// statement of what should exist, so an empty one removes the stack.
@@ -832,7 +832,7 @@ func Update(ctx context.Context, deps UpdateDeps, in UpdateInput) (*UpdateResult
 		// disabled the whole function on every cluster that never designated a storage node
 		// — which is every fresh install: the leader rule below (and the label stamping that
 		// makes `doctor`'s backup-coverage check agree) sat AFTER the return and never ran.
-		// Measured on deployer: one manager, hourly verified backups, `storage_nodes` empty,
+		// Measured on solo: one manager, hourly verified backups, `storage_nodes` empty,
 		// no `pmcluster.storage` label, and a failing coverage check that read like
 		// "your data is not backed up" while it was. An empty setting means "nothing
 		// designated yet", not "designation disabled" — the prune and adoption passes below
@@ -867,7 +867,7 @@ func Update(ctx context.Context, deps UpdateDeps, in UpdateInput) (*UpdateResult
 		}
 		if leaderHost != "" && !containsStorageNode(splitStorageNodes(raw), leaderHost) {
 			// appendStorageNode, not raw+","+host: the empty case is the common one (a fresh
-			// install), and it used to persist ",node-b" — a leading comma in a setting
+			// install), and it used to persist ",solo-host" — a leading comma in a setting
 			// the console shows verbatim.
 			raw = appendStorageNode(raw, leaderHost)
 			if err := deps.Store.SetSetting(ctx, SettingStorageNodes(), raw); err != nil {
@@ -1351,7 +1351,7 @@ func checkBackupOffsite(ctx context.Context, deps UpdateDeps) error {
 // swarm actually runs: nothing live is a no-op, anything live is a stack that just lost its
 // last service and must stop running it.
 //
-// The case it exists for, measured on deployer: `control-plane-backup` was deleted from the backup
+// The case it exists for, measured on solo: `control-plane-backup` was deleted from the backup
 // template, the stack now renders an empty document, and the reconcile's empty-render rule
 // skipped it — so the retired service stayed 1/1 across the very update that removed it.
 //

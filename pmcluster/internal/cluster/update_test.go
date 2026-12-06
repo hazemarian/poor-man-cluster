@@ -831,7 +831,7 @@ func TestUpdate_TLSNotACMEWithoutCertPathsErrorsIfNoACMEEmail(t *testing.T) {
 	}
 }
 
-// TestPruneEmptyPlatformStack is the deployer case, in miniature: a retired platform service left
+// TestPruneEmptyPlatformStack is the single-node case, in miniature: a retired platform service left
 // a stack rendering an empty document. Skipping the empty render is right when nothing is live
 // and wrong when something is — the service then survives the very update that removed it from
 // the template (`control-plane-backup` stayed 1/1).
@@ -1104,7 +1104,7 @@ func TestUpdate_ForceRedeploysAllStacks(t *testing.T) {
 	}
 }
 
-// TestUpdate_LeaderBecomesAStorageNodeWhenNoneIsSet is the deployer case: one manager, hourly
+// TestUpdate_LeaderBecomesAStorageNodeWhenNoneIsSet is the single-node case: one manager, hourly
 // verified backups, `storage_nodes` never set — so nobody was designated, `doctor` failed the
 // backup-coverage check with "not a storage node", and the check was right about the flag
 // while the data was in fact backed up.
@@ -1121,7 +1121,7 @@ func TestUpdate_LeaderBecomesAStorageNodeWhenNoneIsSet(t *testing.T) {
 	}
 	f := deps.Docker.(*fakeDocker)
 	f.nodes = []runtime.Node{
-		{Hostname: "node-b", ID: "n1", Role: "manager", Status: "ready", Availability: "active", IsLeader: true,
+		{Hostname: "solo-host", ID: "n1", Role: "manager", Status: "ready", Availability: "active", IsLeader: true,
 			Labels: map[string]string{runtime.LeaderNodeLabel: "true"}},
 	}
 	var out bytes.Buffer
@@ -1132,7 +1132,7 @@ func TestUpdate_LeaderBecomesAStorageNodeWhenNoneIsSet(t *testing.T) {
 	}
 
 	got := deps.Store.SettingDefault(ctx, SettingStorageNodes(), "")
-	if got != "node-b" {
+	if got != "solo-host" {
 		t.Fatalf("storage_nodes = %q, want the leader designated — an empty setting means \"nothing designated yet\", not \"designation disabled\" (output:\n%s)", got, out.String())
 	}
 	labelled := false

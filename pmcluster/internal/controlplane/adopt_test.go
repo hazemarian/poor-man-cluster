@@ -201,7 +201,7 @@ func TestAdoptOnLeadership_FreshMirrorIsReady(t *testing.T) {
 // visible — the version and the age are logged, and the reason carries them too.
 func TestAdoptOnLeadership_StaleMirrorIsServedAndSaysSo(t *testing.T) {
 	now := time.Now()
-	st, _ := newMirrorStore(t, "deployer", 4, now.Add(-10*time.Minute))
+	st, _ := newMirrorStore(t, "solo", 4, now.Add(-10*time.Minute))
 	pinClock(t, now)
 	var buf bytes.Buffer
 	kit := &Kit{DataDir: t.TempDir(), Log: zerolog.New(&buf)}
@@ -210,8 +210,8 @@ func TestAdoptOnLeadership_StaleMirrorIsServedAndSaysSo(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AdoptOnLeadership refused a stale mirror: %v", err)
 	}
-	if !adoption.Ready || adoption.Leader != "deployer" || adoption.Version != 4 {
-		t.Errorf("adoption = %+v, want ready on deployer version 4", adoption)
+	if !adoption.Ready || adoption.Leader != "solo" || adoption.Version != 4 {
+		t.Errorf("adoption = %+v, want ready on solo version 4", adoption)
 	}
 	if adoption.Age < 9*time.Minute {
 		t.Errorf("age = %s, want the age of the mirror it is serving", adoption.Age)

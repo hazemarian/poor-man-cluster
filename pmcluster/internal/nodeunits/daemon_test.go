@@ -151,7 +151,7 @@ func TestSystemctlSudoErrorWrapping(t *testing.T) {
 }
 
 // TestEnsureDaemonRunning_FallsBackToRootDataDir verifies the sudo trap: a
-// "sudo pmcluster cluster update" resolves SUDO_USER (e.g. deployer) but the
+// "sudo pmcluster cluster update" resolves SUDO_USER (e.g. a non-root account) but the
 // pmcluster state was initialised under root — the unit must run as root so
 // the daemon can read /root/.pmcluster instead of crash-looping.
 func TestEnsureDaemonRunning_FallsBackToRootDataDir(t *testing.T) {

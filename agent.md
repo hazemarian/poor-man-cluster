@@ -832,7 +832,7 @@ To replace the binary on a **multi-node** swarm, use `pmcluster cluster upgrade 
    up with mixed versions and a dead leader.
 
 Pass `--nodes` (public IPs) or `PMCLUSTER_NODES`; discovery returns swarm-internal addresses,
-which are unreachable from outside. `--user` defaults to `root`; deployer needs `deployer` (+
+which are unreachable from outside. `--user` defaults to `root`; a non-root account needs its own user (+
 passwordless sudo), a disabled-SFTP sshd, and a zsh login shell. `--dry-run` prints the plan and
 touches nothing.
 

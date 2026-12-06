@@ -22,7 +22,7 @@ One static Go binary brings a cluster up on cheap VPSes and gives you HTTPS ingr
 
 - **Design & trade-offs:** [docs/whitepaper.md](docs/whitepaper.md) — the whitepaper: architecture, design rationale, and what was rejected.
 - **Full documentation:** [docs/README.md](docs/README.md)
-- **Current release:** [v0.2.180](https://github.com/hazemarian/poor-man-cluster/releases) · [CHANGELOG.md](CHANGELOG.md)
+- **Releases:** [all releases and binaries](https://github.com/hazemarian/poor-man-cluster/releases) · [CHANGELOG.md](CHANGELOG.md)
 
 ## What you get
 
@@ -214,9 +214,16 @@ pmcluster cluster reset --restore <archive>   # rebuild the swarm side from that
 
 The full doc map lives at **[docs/README.md](docs/README.md)** — the DSL reference, webhook guide, secrets/configs, TLS, settings, console tour, storage & databases, [backups and restore](docs/backup.md), network topology, security posture, test reports (TC1–TC10), and the whitepaper. The design rationale (why, what was rejected) is in **[docs/whitepaper.md](docs/whitepaper.md)**.
 
+## Support and versioning
+
+Pre-1.0, so: **the latest release is supported**, fixes ship as a new tag, and older tags are not patched.
+Upgrade with `pmcluster/hack/upgrade-nodes.sh <version>`. Security reports and the disclosure process are in
+[SECURITY.md](SECURITY.md); the things this platform deliberately does not do are in
+[docs/limitations.md](docs/limitations.md). How to build, test and send a change: [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
-MIT. Copyright © 2025 Hazem Arian.
+MIT. Copyright © 2026 Hazem Arian.
 
 ## Contact
 
@@ -246,8 +253,8 @@ every node agrees does it run `cluster update` on the leader. The previous binar
 |---|---|---|
 | `PMCLUSTER_NODES` | *(empty)* | Comma-separated node IPs. **Pass this in practice** — see below. Selects *which* nodes to touch; the restart order is still derived from the swarm when a seed answers. |
 | `PMCLUSTER_SEED` | *(empty)* | One reachable node to discover the swarm from; used only when `PMCLUSTER_NODES` is empty (and as the ordering seed when it is set). |
-| `PMCLUSTER_SSH_KEY` | `~/.ssh/pmcluster_ed25519` | SSH private key. |
-| `PMCLUSTER_SSH_USER` | `root` | SSH user for every node (set `deployer` for the deployer node). |
+| `PMCLUSTER_SSH_KEY` | `~/.ssh/id_ed25519` | SSH private key used for every node. |
+| `PMCLUSTER_SSH_USER` | `root` | SSH user for every node. Set it per-deployment when an account is not `root`. |
 
 **Ordering:** workers and follower managers are upgraded **before the leader**, which goes last, so the swarm
 never loses its only manager mid-upgrade. "Leader last" is a safety property, not a preference: even when you
@@ -262,34 +269,40 @@ the install, so a copy failure leaves that node byte-for-byte untouched.
 swarm-**internal** address (`10.7.224.x`) — unreachable from outside. The script discovers the nodes happily
 and then cannot SSH to any of them.
 
-**The two production targets, and what trips you up on each:**
+**Two deployment shapes, and what trips you up on each.** Keep your own node list in a private file (this
+repository ships none):
 
-- **Production swarm** — nodes `203.0.113.10` (leader), `.24`, `.26`, and worker `203.0.113.13`; key
-  `~/.ssh/pmcluster_ed25519`; user `root`.
-- **deployer** — single-node manager at `198.51.100.10`, hostname `node-b`; key `~/.ssh/pmcluster_alt_ed25519`;
-  user **`deployer`** (not root); passwordless `sudo -n` required; sshd has the **SFTP subsystem disabled**; login
-  shell is **zsh**.
+- **Multi-node managers** — several nodes behind one leader; key in `~/.ssh/`, user `root`.
+- **Single-node manager with a non-root user** — one node, a regular account, `sudo -n` over SSH.
 
 ```bash
-# deployer (single node, non-root user)
-PMCLUSTER_NODES=198.51.100.10 PMCLUSTER_SSH_USER=deployer \
-  PMCLUSTER_SSH_KEY=~/.ssh/pmcluster_alt_ed25519 \
-  pmcluster/hack/upgrade-nodes.sh v0.2.213
+# multi-node: followers first, leader last (the script reorders anyway)
+PMCLUSTER_NODES=203.0.113.11,203.0.113.12,203.0.113.10 \
+  PMCLUSTER_SSH_KEY=~/.ssh/id_ed25519_cluster \
+  pmcluster/hack/upgrade-nodes.sh <version>
 ```
 
-Three traps on deployer, each of which looks like something it isn't:
+```bash
+# single node, non-root user (needs passwordless sudo)
+PMCLUSTER_NODES=203.0.113.20 PMCLUSTER_SSH_USER=deployer \
+  PMCLUSTER_SSH_KEY=~/.ssh/id_ed25519_solo \
+  pmcluster/hack/upgrade-nodes.sh <version>
+```
 
-- **The user is `deployer`, not `root`, and `node-b` is the hostname, not a username.** Sending the correct
-  key to the wrong user fails as `Permission denied (publickey)` — identical to a missing or wrong key, so you
-  re-check the key path when the real problem is the username.
-- **`scp` needs the SFTP subsystem, which is disabled.** A copy over `scp` fails with `scp: Connection
-  closed` — the same message an auth refusal or fail2ban ban produces, though it is neither. That is why the
+Three traps in the single-node shape, each of which looks like something it isn't — the addresses above are
+from the documentation range (RFC 5737), not real hosts:
+
+- **A wrong SSH user and a wrong key produce the same error.** `Permission denied (publickey)` is what you
+  get when the key is right and the username is not, so a username typo sends you re-checking the key path.
+  Confirm the account before the key.
+- **`scp` needs the SFTP subsystem.** With SFTP disabled server-side, a copy fails with `scp: Connection
+  closed` — the same message an auth refusal or a fail2ban ban produces, though it is neither. That is why the
   script copies with `ssh … "cat > /tmp/pmcluster.new"` as the primary path; `scp -O` is only a fallback.
-- **zsh does not word-split unquoted variables.** The remote login shell is the user's own — zsh on deployer —
-  and zsh does not split an unquoted parameter. The old `SUDO="sudo -n"; $SUDO install …` indirection tried to
-  exec a command named literally `sudo -n` and died with `zsh: command not found: sudo -n`, so the non-root
-  install never worked. The script now writes the privileged step once per branch (`if [ "$(id -u)" -eq 0 ];
-  then install …; else sudo -n install …; fi`), which cannot depend on any shell's splitting behaviour.
+- **zsh does not word-split unquoted variables.** The remote login shell is the account's own, so a shell
+  indirection like `SUDO="sudo -n"; $SUDO install …` tries to exec a command named literally `sudo -n` and
+  dies with `zsh: command not found: sudo -n` — the non-root install then never runs. The script writes the
+  privileged step once per branch (`if [ "$(id -u)" -eq 0 ]; then install …; else sudo -n install …; fi`),
+  which cannot depend on any shell's splitting behaviour.
 
 Then reconcile the platform:
 

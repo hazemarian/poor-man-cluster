@@ -23,7 +23,7 @@ The platform targets a known set of node classes:
 | "big" leader (`node-1-m`) | Swarm leader, platform services | 2 vCPU / 3.7 GiB; the only node with headroom for JVM-class workloads |
 | 1-core / 1.8 GiB managers (`node-2-m`, `node-4-m`) | managers, standby daemons | Traefik + OTel + standby |
 | 1-core / 1.8 GiB worker (`node-3-w`) | worker + backup store | a worker that also serves as a storage node |
-| small production VPSes (`node-1`, `node-2`, `deployer`) | production | single manager + worker + single node |
+| small production VPSes (`testbed-1`, `testbed-2`, `solo`) | production | single manager + worker + single node |
 
 Two consequences follow, and both are invariants in the code. Heavy platform services must be pinned: on an all-manager swarm `node.role == manager` constrains nothing, so a memory-hungry platform service could land on a 1-core node and starve it; `platform_node` defaults to the leader, and the backup store is pinned away from the platform and storage nodes. There is no spare capacity for a storage layer, which is why the HA story is pin + backup + restore rather than replication.
 
