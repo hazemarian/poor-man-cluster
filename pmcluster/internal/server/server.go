@@ -312,7 +312,12 @@ func New(d Deps) http.Handler {
 				(&apikeys.HTTP{Svc: d.APIKeys}).Mount(r)
 			}
 			if d.Secrets != nil {
-				(&secrets.HTTP{Svc: d.Secrets}).Mount(r)
+				// Reveal returns a secret's plaintext, and the list carries names a
+				// viewer has no business enumerating, so the whole surface is admin -
+				// not merely authenticated, which is what a bare Mount(r) gave it.
+				r.With(auth.RequireRole(auth.RoleAdmin)).Group(func(ar chi.Router) {
+					(&secrets.HTTP{Svc: d.Secrets}).Mount(ar)
+				})
 			}
 			if d.GitHubApp != nil {
 				// Reading the registration is operator work: the card names the
