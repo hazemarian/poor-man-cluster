@@ -146,18 +146,23 @@ The DSL enforces the layout rather than documenting it:
 - **Host bind mounts** (`/host/config:/etc/app/config`) are relocated to `<root>/<app>/<basename>`.
   Raw `binds:` entries — `docker.sock`, `/etc/localtime`, sockets, device paths — are the
   deliberate exception and are emitted verbatim.
-- **The leader tells each node which directories to prepare, and the node makes them.** The list
-  travels in the assignment every node already polls for its runner decision
-  (`volume_dirs`), computed from the **live swarm spec** — the `io.pmcluster.node` label each
-  service was placed with, its mounts, and the `device` of its pmcluster volumes. The node
-  creates anything missing at 0755 on every pass, before any task can be scheduled — so a service
-  pinned to a machine other than the leader's is not rejected at mount first and repaired later.
+- **The first task of a new volume is rejected, and that rejection is the provisioning step.**
+  Docker will not create the host directory a bind names, and the leader cannot create it on
+  another machine: the deploy has no path to a node's filesystem. So a stack holding a new volume
+  applies, Swarm schedules the task, the container fails to start because `<root>/<app>/<name>`
+  does not exist, and the node's own sweep (below) creates the directory and forces the service.
+  Expect exactly one rejected task per new volume — visible as `failed` in
+  `docker service ps <stack>_<service>` and in the deploy's service list — followed by a task that
+  starts, normally within thirty seconds. **A first deploy reporting one failed task is the
+  expected outcome, not a fault**; a deploy that never recovers is.
 - **A per-node volume-repair loop owns the directories it did not create**, fixing ownership to the
   image's user for the services Swarm placed on that node. It is a manager-side sweep: the leader
   and standby managers run it, and a worker silently no-ops, because a worker cannot list services
   to find the ones pinned to it. Its directory creation is bounded to paths inside that node's own
-  `volume_root`, which is why preparation (above) had to stop depending on it: a volume root that is
-  not identical on every node — a test with a temporary one, for instance — was never repaired.
+  `volume_root`, and it is the only thing that creates a directory on a machine the deploy does not
+  run on — which is why the lifecycle above does not depend on the deploy preparing anything. The
+  sweep reads the node's own `volume_root`, so a node whose root differs from the leader's (a test
+  cluster using a temporary root) is repaired on its own terms.
 
 ---
 
