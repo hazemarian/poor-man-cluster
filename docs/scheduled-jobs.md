@@ -235,13 +235,15 @@ Two sources, and they answer different questions.
 CPU, memory and network for every container, including the job's. Useful for
 "the job is a memory hog now", useless for "did last night's run work".
 
-**Run metrics — the job emits them.** Send OTLP to the collector:
+**Run metrics — the job emits them.** Send OTLP to the collector, by its
+*prefixed* name (the collector is in the `observability` stack; on a shared
+overlay only `<stack>_<service>` is unambiguous):
 
 ```yaml
   nightly:
-    networks: [monitoring-net]     # needed to reach otel-collector by name
+    networks: [monitoring-net]     # needed to reach the collector by name
     env:
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://observability_otel-collector:4318
 ```
 
 Three instruments are enough:
