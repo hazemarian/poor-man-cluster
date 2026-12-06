@@ -7,6 +7,30 @@ docs under `docs/` describe the platform as built.
 `git log` and the release pages — nothing was reconstructed after the fact, because a changelog written from
 memory is worse than one that states its range.
 
+## v0.2.410 — volume directories are prepared by the node that will mount them
+
+A pmcluster volume is a local-driver **bind** (`driver_opts.device: <volume_root>/<app>/<vol>`), so
+Docker will not create the host directory the way it creates a plain named volume. Two mechanisms
+tried, and both were wrong in the same way: the deploy path created the directories on the machine
+running the daemon, and each node ran a repair sweep that created them for services labelled to
+itself — but only under **its own** `volume_root`.
+
+That works while the daemon and the pinned service are the same machine, which is the normal
+production case and the reason nobody noticed. It breaks the moment they differ: a service pinned to
+another node is rejected at mount and repaired a tick later, and a volume root that is not identical
+on every node (a test with a temporary one) is never repaired at all — the leader refuses to create
+paths outside its own root, so the task is rejected forever.
+
+The leader now says exactly what each node needs. The list travels in the assignment every node
+already polls for its runner decision (`volume_dirs`), computed from the newest revision of every
+stack: for each service whose `io.pmcluster.node` label names that node, the device path of its
+volumes. The agent creates anything missing at 0755 on every pass, before any task can be scheduled,
+and records how many it had to create (`volume_dirs_created`) so a recurring non-zero is visible.
+The repair loop keeps the job it is actually good at: setting ownership to the image's user.
+
+No new setting, no privileged task, no second API surface — the channel already existed, it just
+never carried this.
+
 ## v0.2.409 — the address is editable where it is shown
 
 The list showed an address column that no form could set: the invite form collected

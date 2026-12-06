@@ -76,8 +76,12 @@ type AgentRecord struct {
 	Refused       bool   `json:"refused,omitempty"`
 	RefusedReason string `json:"refused_reason,omitempty"`
 	RegisteredAt  int64  `json:"registered_at,omitempty"`
-	AppliedAt     int64  `json:"applied_at"`
-	LastError     string `json:"last_error,omitempty"`
+	// VolumeDirsCreated is how many host directories this pass had to create. Zero
+	// is the healthy steady state; a recurring non-zero means something keeps
+	// removing them.
+	VolumeDirsCreated int    `json:"volume_dirs_created,omitempty"`
+	AppliedAt         int64  `json:"applied_at"`
+	LastError         string `json:"last_error,omitempty"`
 	// FetchedAt and Source are when and where this node last READ its
 	// assignment. They are what `pmcluster doctor` reports on a worker, because
 	// "did this node ever reach the leader" is otherwise unanswerable there.
@@ -159,6 +163,13 @@ func (a *Agent) Apply(ctx context.Context, as Assignment) (Result, error) {
 	}
 	if as.Refused {
 		rec.Refused, rec.RefusedReason = true, as.Reason
+	}
+	// Prepare this node's volume directories before anything else can return: a
+	// service assigned here cannot mount a bind source that does not exist, and the
+	// list arrives precisely so this node does not have to wait for a task to be
+	// rejected first.
+	if n := EnsureVolumeDirs(as.VolumeDirs, a.Log); n > 0 {
+		rec.VolumeDirsCreated = n
 	}
 	if prev, ok := a.Record(); ok {
 		rec.RegisteredAt = prev.RegisteredAt

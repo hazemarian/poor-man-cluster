@@ -146,10 +146,18 @@ The DSL enforces the layout rather than documenting it:
 - **Host bind mounts** (`/host/config:/etc/app/config`) are relocated to `<root>/<app>/<basename>`.
   Raw `binds:` entries — `docker.sock`, `/etc/localtime`, sockets, device paths — are the
   deliberate exception and are emitted verbatim.
-- **A per-node volume-repair loop** recreates missing bind-source directories for the services
-  Swarm placed on that node, since a task whose bind source is missing never starts. It is a
-  manager-side repair: the leader and standby managers run it, and a worker silently no-ops,
-  because a worker cannot list services to find the ones pinned to it.
+- **The leader tells each node which directories to prepare, and the node makes them.** The list
+  travels in the assignment every node already polls for its runner decision
+  (`volume_dirs`), computed from the newest revision of every stack: for each service whose
+  `io.pmcluster.node` label names that node, the `driver_opts.device` of its volumes. The node
+  creates anything missing at 0755 on every pass, before any task can be scheduled — so a service
+  pinned to a machine other than the leader's is not rejected at mount first and repaired later.
+- **A per-node volume-repair loop owns the directories it did not create**, fixing ownership to the
+  image's user for the services Swarm placed on that node. It is a manager-side sweep: the leader
+  and standby managers run it, and a worker silently no-ops, because a worker cannot list services
+  to find the ones pinned to it. Its directory creation is bounded to paths inside that node's own
+  `volume_root`, which is why preparation (above) had to stop depending on it: a volume root that is
+  not identical on every node — a test with a temporary one, for instance — was never repaired.
 
 ---
 
