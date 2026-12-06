@@ -93,6 +93,10 @@ func TestClusterUp(t *testing.T) {
 	)
 	upArgs := []string{
 		"cluster", "up",
+		// A root under the test's own temp dir. The default (/var/stack/data)
+		// cannot be created by a non-root CI user, and pre-creating it in the
+		// workflow made a platform that never creates its own paths look healthy.
+		"--volume-root=" + homeDir + "/stack",
 		"--domain=" + domain,
 		"--cert=" + certPath,
 		"--key=" + keyPath,

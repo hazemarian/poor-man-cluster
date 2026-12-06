@@ -65,6 +65,7 @@ func TestTerminalExecE2E(t *testing.T) {
 	certPath, keyPath := generateSelfSignedCert(t, homeDir)
 
 	upOut, upErr, upCode := runCmdCtx(t, ctx, homeDir, "cluster", "up",
+		"--volume-root="+homeDir+"/stack",
 		"--domain=example.test",
 		"--cert="+certPath, "--key="+keyPath,
 		"--observability-admin-email=admin@example.test")

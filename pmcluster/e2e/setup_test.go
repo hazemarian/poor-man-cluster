@@ -54,7 +54,8 @@ func TestSetupWizardFallback(t *testing.T) {
 	t.Logf("pmcluster init OK (home=%s)", homeDir)
 
 	t.Run("cluster up without data falls back to wizard", func(t *testing.T) {
-		stdout, stderr, code := runCmd(t, homeDir, "cluster", "up")
+		// Own volume root: a non-root CI user cannot create /var/stack/data.
+		stdout, stderr, code := runCmd(t, homeDir, "cluster", "up", "--volume-root="+homeDir+"/stack")
 		if code == 0 {
 			t.Fatalf("cluster up with no data exited 0; want non-zero (falls into wizard, non-TTY)")
 		}
