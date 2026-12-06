@@ -354,10 +354,18 @@ func chownTree(path string, uid, gid int) (int, error) {
 	return changed, err
 }
 
-// serviceRanBefore reports whether this service has ever had a task that
-// started on any node. A rejected task never ran (that is the "the bind source
-// does not exist" case, which is what the repair exists to fix); shutdown,
-// complete and failed all mean a container was alive at some point.
+// serviceRanBefore reports whether this service has ever had a task whose
+// container actually STARTED on any node.
+//
+// The distinction decides whether a missing directory is a first deploy or lost
+// data, and treating a first deploy as lost data blocks it forever: nothing
+// creates the directory, the task fails, and every retry is refused.
+//
+// State alone cannot tell the two apart. A task whose bind source is missing
+// ends in `failed` exactly like one whose process crashed — measured on a real
+// first deploy: `starting container failed: … failed to populate volume`, state
+// `failed`. StartedAt is the discriminator: Docker records it when the container
+// was created and started, and leaves it at zero when it never got that far.
 func serviceRanBefore(ctx context.Context, dc runtime.Client, serviceID string) (bool, error) {
 	tasks, err := dc.ServiceTasks(ctx, serviceID)
 	if err != nil {
@@ -365,8 +373,13 @@ func serviceRanBefore(ctx context.Context, dc runtime.Client, serviceID string) 
 	}
 	for _, t := range tasks {
 		switch strings.ToLower(t.State) {
-		case "shutdown", "complete", "failed", "running":
+		case "running", "shutdown", "complete":
 			return true, nil
+		case "failed":
+			// Only a task that started can have lost data.
+			if t.StartedAt > 0 {
+				return true, nil
+			}
 		}
 	}
 	return false, nil
