@@ -476,15 +476,15 @@ func waitStackGone(t *testing.T, ctx context.Context, stack string, deadline tim
 	end := time.Now().Add(deadline)
 	var last string
 	for {
-		out, err := dockerRunNoFail(ctx, "stack", "services", "--format", "{{.Name}}", stack)
+		out, _ := dockerRunNoFail(ctx, "stack", "services", "--format", "{{.Name}}", stack)
 		last = strings.TrimSpace(out)
-		// Docker answers `Nothing found in stack: <name>` (capital N) once no service
-		// belongs to the stack any more; an empty listing with a nil error is the same
-		// fact one step later.
-		if err != nil && strings.Contains(strings.ToLower(out), "nothing found in stack") {
-			return
-		}
-		if err == nil && last == "" {
+		// Decide on the TEXT, not on the exit code: Docker answers `Nothing found in
+		// stack: <name>` for a stack no service belongs to any more, and whether that
+		// arrives with a non-zero status is not something to bet a teardown on. An
+		// empty listing is the same fact one step later; anything else (including a
+		// daemon error, which never contains these) keeps the loop going.
+		lower := strings.ToLower(out)
+		if strings.Contains(lower, "nothing found in stack") || strings.Contains(lower, "no such stack") || last == "" {
 			return
 		}
 		if time.Now().After(end) {
@@ -509,7 +509,8 @@ func removeSecretWhenReleasable(t *testing.T, ctx context.Context, name string, 
 	for {
 		out, err := dockerRunNoFail(ctx, "secret", "rm", name)
 		lower := strings.ToLower(out)
-		// Removed, or already gone — either answers the question the caller asks.
+		// Removed, or already gone — either answers the question the caller asks. Read
+		// the text as well as the exit status, for the same reason as waitStackGone.
 		if err == nil || strings.Contains(lower, "not found") || strings.Contains(lower, "no such secret") {
 			return
 		}
