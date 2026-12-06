@@ -138,9 +138,9 @@
           <td><span class="muted">{{if .CreatedAt}}{{ts .CreatedAt}}{{else}}—{{end}}</span></td>
           <td>
             <div class="row-actions">
-              <button type="button" class="btn btn-ghost btn-sm" hx-get="/web/stacks/{{$.Stack}}/secrets/reveal/{{.Name}}" hx-target="#modal-body" hx-confirm="{{TF "stackconfigs.confirm_reveal" .Name}}" onclick="openModal()" data-tip="{{T "stackconfigs.reveal"}}" aria-label="{{T "stackconfigs.reveal"}}">
+              {{if can "secrets.reveal"}}              <button type="button" class="btn btn-ghost btn-sm" hx-get="/web/stacks/{{$.Stack}}/secrets/reveal/{{.Name}}" hx-target="#modal-body" hx-confirm="{{TF "stackconfigs.confirm_reveal" .Name}}" onclick="openModal()" data-tip="{{T "stackconfigs.reveal"}}" aria-label="{{T "stackconfigs.reveal"}}">
                 {{icon "keys"}}<span class="sr-only">{{T "stackconfigs.reveal"}}</span>
-              </button>
+              </button>{{end}}
               <a class="btn btn-ghost btn-sm" href="/web/stacks/{{$.Stack}}/secrets/edit/{{.Name}}" hx-get="/web/stacks/{{$.Stack}}/secrets/edit/{{.Name}}" hx-target="#modal-body" onclick="openModal()" data-tip="{{T "common.edit"}}" aria-label="{{T "common.edit"}}">
                 {{icon "lock"}}<span class="sr-only">{{T "common.edit"}}</span>
               </a>
@@ -171,11 +171,11 @@
         <span class="v muted">{{if .CreatedAt}}{{ts .CreatedAt}}{{else}}—{{end}}</span>
       </div>
       <div class="action-bar">
-        <button type="button" class="btn btn-sm" style="min-height:44px"
+        {{if can "secrets.reveal"}}        <button type="button" class="btn btn-sm" style="min-height:44px"
                 hx-get="/web/stacks/{{$.Stack}}/secrets/reveal/{{.Name}}" hx-target="#modal-body"
                 hx-confirm="{{TF "stackconfigs.confirm_reveal" .Name}}" onclick="openModal()" data-tip="{{T "stackconfigs.reveal"}}">
           {{icon "keys"}}<span>{{T "stackconfigs.reveal"}}</span>
-        </button>
+        </button>{{end}}
         <button type="button" class="btn btn-sm" style="min-height:44px"
                 hx-get="/web/stacks/{{$.Stack}}/secrets/edit/{{.Name}}" hx-target="#modal-body"
                 onclick="openModal()" data-tip="{{T "common.edit"}}">

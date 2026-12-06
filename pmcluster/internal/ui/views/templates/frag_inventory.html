@@ -235,10 +235,10 @@
           <td>
             <div class="row-actions">
               {{if eq .Scope "cluster"}}
-                <button type="button" class="btn btn-ghost btn-sm" hx-get="/web/settings/secrets/reveal/{{.Name}}" hx-target="#modal-body" hx-confirm="{{TF "stackconfigs.confirm_reveal" .Name}}" onclick="openModal()" data-tip="{{T "settings.reveal"}}" aria-label="{{T "settings.reveal"}}">{{icon "keys"}}<span class="sr-only">{{T "settings.reveal"}}</span></button>
+                {{if can "secrets.reveal"}}<button type="button" class="btn btn-ghost btn-sm" hx-get="/web/settings/secrets/reveal/{{.Name}}" hx-target="#modal-body" hx-confirm="{{TF "stackconfigs.confirm_reveal" .Name}}" onclick="openModal()" data-tip="{{T "settings.reveal"}}" aria-label="{{T "settings.reveal"}}">{{icon "keys"}}<span class="sr-only">{{T "settings.reveal"}}</span></button>{{end}}
                 <button type="button" class="btn btn-ghost btn-sm" hx-get="/web/settings/secrets/edit/{{.Name}}" hx-target="#modal-body" onclick="openModal()" data-tip="{{T "common.edit"}}" aria-label="{{T "common.edit"}}">{{icon "lock"}}<span class="sr-only">{{T "common.edit"}}</span></button>
               {{else if .Stack}}
-                <button type="button" class="btn btn-ghost btn-sm" hx-get="/web/stacks/{{.Stack}}/secrets/reveal/{{.Name}}" hx-target="#modal-body" hx-confirm="{{TF "stackconfigs.confirm_reveal" .Name}}" onclick="openModal()" data-tip="{{T "settings.reveal"}}" aria-label="{{T "settings.reveal"}}">{{icon "keys"}}<span class="sr-only">{{T "settings.reveal"}}</span></button>
+                {{if can "secrets.reveal"}}<button type="button" class="btn btn-ghost btn-sm" hx-get="/web/stacks/{{.Stack}}/secrets/reveal/{{.Name}}" hx-target="#modal-body" hx-confirm="{{TF "stackconfigs.confirm_reveal" .Name}}" onclick="openModal()" data-tip="{{T "settings.reveal"}}" aria-label="{{T "settings.reveal"}}">{{icon "keys"}}<span class="sr-only">{{T "settings.reveal"}}</span></button>{{end}}
                 <button type="button" class="btn btn-ghost btn-sm" hx-get="/web/stacks/{{.Stack}}/secrets/edit/{{.Name}}" hx-target="#modal-body" onclick="openModal()" data-tip="{{T "common.edit"}}" aria-label="{{T "common.edit"}}">{{icon "lock"}}<span class="sr-only">{{T "common.edit"}}</span></button>
               {{end}}
               <button type="button" class="btn btn-ghost btn-sm" hx-get="/web/inventory/retag/secret/{{.Name}}?scope={{.Scope}}&amp;tab={{$.Tab}}" hx-target="#modal-body" onclick="openModal()" data-tip="{{T "inventory.retag_title"}}" aria-label="{{T "inventory.retag_title"}}">{{icon "move"}}<span class="sr-only">{{T "inventory.retag_title"}}</span></button>
@@ -270,21 +270,21 @@
       <div class="kv-row"><span class="k">{{T "common.created"}}</span><span class="v muted">{{if .CreatedAt}}{{ts .CreatedAt}}{{else}}—{{end}}</span></div>
       <div class="action-bar">
         {{if eq .Scope "cluster"}}
-          <button type="button" class="btn btn-sm" style="min-height:44px"
+          {{if can "secrets.reveal"}}          <button type="button" class="btn btn-sm" style="min-height:44px"
                   hx-get="/web/settings/secrets/reveal/{{.Name}}" hx-target="#modal-body"
                   hx-confirm="{{TF "stackconfigs.confirm_reveal" .Name}}" onclick="openModal()" data-tip="{{T "settings.reveal"}}">
             {{icon "keys"}}<span>{{T "settings.reveal"}}</span>
-          </button>
+          </button>{{end}}
           <button type="button" class="btn btn-sm" style="min-height:44px"
                   hx-get="/web/settings/secrets/edit/{{.Name}}" hx-target="#modal-body" onclick="openModal()" data-tip="{{T "common.edit"}}">
             {{icon "lock"}}<span>{{T "common.edit"}}</span>
           </button>
         {{else if .Stack}}
-          <button type="button" class="btn btn-sm" style="min-height:44px"
+          {{if can "secrets.reveal"}}          <button type="button" class="btn btn-sm" style="min-height:44px"
                   hx-get="/web/stacks/{{.Stack}}/secrets/reveal/{{.Name}}" hx-target="#modal-body"
                   hx-confirm="{{TF "stackconfigs.confirm_reveal" .Name}}" onclick="openModal()" data-tip="{{T "settings.reveal"}}">
             {{icon "keys"}}<span>{{T "settings.reveal"}}</span>
-          </button>
+          </button>{{end}}
           <button type="button" class="btn btn-sm" style="min-height:44px"
                   hx-get="/web/stacks/{{.Stack}}/secrets/edit/{{.Name}}" hx-target="#modal-body" onclick="openModal()" data-tip="{{T "common.edit"}}">
             {{icon "lock"}}<span>{{T "common.edit"}}</span>

@@ -24,10 +24,10 @@ type Permission struct {
 // templates and in the role editor, and a typo in any of those three would
 // silently grant or deny the wrong thing.
 const (
-	PermView           = "console.view"
-	PermDeploy         = "stacks.deploy"
-	PermOperate        = "stacks.operate"
-	PermSecretsWrite   = "secrets.write"
+	PermView         = "console.view"
+	PermDeploy       = "stacks.deploy"
+	PermOperate      = "stacks.operate"
+	PermSecretsWrite = "secrets.write"
 	// Reading a secret's plaintext is its own permission: writing a secret and
 	// being trusted to see every value back are different amounts of trust.
 	PermSecretsReveal  = "secrets.reveal"

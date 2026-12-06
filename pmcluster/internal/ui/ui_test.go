@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/bcrypt"
+
+	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/ui/store"
 )
 
 // fakeDaemon simulates the pmcluster /api endpoints the UI drives. It returns
@@ -1921,5 +1926,77 @@ func TestStackDetailBadge(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("stack detail missing badge %q", want)
 		}
+	}
+}
+
+// TestSecretsRevealControlsFollowThePermission walks the two pages that offer a
+// reveal control as a role that DOES hold secrets.reveal (admin) and as one that
+// does not (the operator seed: writing a secret and reading it back are different
+// amounts of trust). The route table refuses the reveal URL for the second role,
+// so the chrome must not offer it — a button that always answers 403 is a second
+// policy that drifts. Each case also asserts the row, its EDIT control and the
+// page heading are present, so "absent" cannot be satisfied by a page that
+// rendered nothing at all.
+func TestSecretsRevealControlsFollowThePermission(t *testing.T) {
+	daemon := fakeDaemon(t)
+	defer daemon.Close()
+	app := newTestApp(t, daemon)
+
+	adminJar := map[string]*http.Cookie{}
+	doRequest(t, app, http.MethodPost, "/web/setup", "username=admin&password=supersecret&confirm=supersecret", adminJar)
+	if resp := doRequest(t, app, http.MethodPost, "/web/login", "username=admin&password=supersecret", adminJar); resp.StatusCode != http.StatusFound {
+		t.Fatalf("admin login = %d, want 302", resp.StatusCode)
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte("operatorpass"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("hash operator password: %v", err)
+	}
+	if _, err := app.Store.CreateUser(context.Background(), "op", string(hash), true, store.RoleOperator); err != nil {
+		t.Fatalf("create operator: %v", err)
+	}
+	opJar := map[string]*http.Cookie{}
+	if resp := doRequest(t, app, http.MethodPost, "/web/login", "username=op&password=operatorpass", opJar); resp.StatusCode != http.StatusFound {
+		t.Fatalf("operator login = %d, want 302", resp.StatusCode)
+	}
+
+	body := func(jar map[string]*http.Cookie, path string) string {
+		t.Helper()
+		resp := doRequest(t, app, http.MethodGet, path, "", jar)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", path, resp.StatusCode)
+		}
+		return readBody(t, resp)
+	}
+
+	cases := []struct {
+		path string
+		// row is a secret this page lists; edit is its edit affordance.
+		row, edit string
+	}{
+		{"/web/inventory", "demo_db_pass", "/web/stacks/demo/secrets/edit/demo_db_pass"},
+		{"/web/inventory?tab=platform", "site_cert", "/web/settings/secrets/edit/site_cert"},
+		{"/web/stacks/demo/config", "demo_db_pass", "/web/stacks/demo/secrets/edit/demo_db_pass"},
+	}
+	for _, c := range cases {
+		t.Run("admin may reveal "+c.path, func(t *testing.T) {
+			got := body(adminJar, c.path)
+			for _, want := range []string{c.row, c.edit, "/secrets/reveal/"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s as admin missing %q", c.path, want)
+				}
+			}
+		})
+		t.Run("operator is not offered reveal on "+c.path, func(t *testing.T) {
+			got := body(opJar, c.path)
+			for _, want := range []string{c.row, c.edit} {
+				if !strings.Contains(got, want) {
+					t.Fatalf("%s as operator missing %q — the page did not render the row, so the absence check below would prove nothing", c.path, want)
+				}
+			}
+			if strings.Contains(got, "/secrets/reveal/") {
+				t.Errorf("%s offers a reveal control to a role without secrets.reveal; the route refuses it, so the button is a dead end", c.path)
+			}
+		})
 	}
 }
