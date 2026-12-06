@@ -1010,6 +1010,14 @@ func deployStack(ctx context.Context, out io.Writer, d StackDeployer, s stackNam
 		fmt.Fprintf(out, "  · %s renders no services for this configuration (skipped)\n", s)
 		return nil
 	}
+	// Create the directories this stack's volumes will bind to before the deploy:
+	// a local-driver volume never makes its own device, and Swarm schedules the
+	// task the moment the service exists. On the machine that runs the deploy the
+	// path is reachable, so this is the cheap half of the problem - the other
+	// nodes' directories are made by those nodes' own sweep.
+	if err := ensureVolumeDirs(composeYAML); err != nil {
+		return fmt.Errorf("ensure volume dirs for %s: %w", s, err)
+	}
 	fmt.Fprintf(out, "  ▶ docker stack deploy %s\n", s)
 	if err := d.DeployStack(ctx, string(s), composeYAML); err != nil {
 		return fmt.Errorf("deploy %s: %w", s, err)

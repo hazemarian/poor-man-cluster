@@ -269,7 +269,14 @@ func New(d Deps) http.Handler {
 				// purpose: it must answer when Parseable (and the collector) are
 				// down, which is exactly when an operator needs it.
 				r.Get("/node-stats", api.NodeStatsHandler(d.Store))
-				(&settings.HTTP{Svc: d.Settings}).Mount(r)
+				// Settings embed credentials - registry logins, the Parseable
+				// password, webhook secrets - so a viewer token must not read them.
+				// Operators keep it: they already hold the console's secrets tier,
+				// and support work needs the document. Admin-only would break the
+				// scope contract the token tests encode.
+				r.With(auth.RequireRole(auth.RoleOperator)).Group(func(ar chi.Router) {
+					(&settings.HTTP{Svc: d.Settings}).Mount(ar)
+				})
 				(&usage.HTTP{Svc: d.Usage}).Mount(r)
 			}
 			if d.Store != nil && d.DeployService != nil {
@@ -329,10 +336,21 @@ func New(d Deps) http.Handler {
 				})
 			}
 			if d.Configs != nil {
-				(&configs.HTTP{Svc: d.Configs}).Mount(r)
+				// A rendered config carries whatever the stack put in it,
+				// credentials included, so reading one is operator work. The
+				// console already refuses viewers this content; the API mounted
+				// it on the bare authenticated router, where any valid token -
+				// a viewer's included - could read every stack's configs.
+				r.With(auth.RequireRole(auth.RoleOperator)).Group(func(or chi.Router) {
+					(&configs.HTTP{Svc: d.Configs}).Mount(or)
+				})
 			}
 			if d.Services != nil {
-				(&services.HTTP{Svc: d.Services}).Mount(r)
+				// Same reasoning: the service list names every stack's containers
+				// and mounts.
+				r.With(auth.RequireRole(auth.RoleOperator)).Group(func(or chi.Router) {
+					(&services.HTTP{Svc: d.Services}).Mount(or)
+				})
 			}
 			if d.Observability != nil {
 				r.With(auth.RequireRole(auth.RoleViewer)).Group(func(or chi.Router) {

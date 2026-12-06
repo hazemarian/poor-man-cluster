@@ -21,8 +21,11 @@ func newUpDeps(t *testing.T) (UpDeps, *fakeDocker, *recordingDeployer) {
 	// Both seams are package-level: leaving them stubbed would hand a no-op
 	// ensurePlatformHostDirs to every test that runs AFTER this helper, which is
 	// how a later test "passes" while nothing was created. Restore them.
-	origStorageDirs, origHostDirs := ensureStorageDirs, ensurePlatformHostDirs
-	t.Cleanup(func() { ensureStorageDirs, ensurePlatformHostDirs = origStorageDirs, origHostDirs })
+	origStorageDirs, origHostDirs, origVolDirs := ensureStorageDirs, ensurePlatformHostDirs, ensureVolumeDirs
+	t.Cleanup(func() { ensureStorageDirs, ensurePlatformHostDirs, ensureVolumeDirs = origStorageDirs, origHostDirs, origVolDirs })
+	// Volume directories are the same kind of host mutation: a test that renders
+	// the default root must not try to create it.
+	ensureVolumeDirs = func([]byte) error { return nil }
 	ensureStorageDirs = func(string) error { return nil }
 	// The host-directory step is the same kind of host mutation: keep it
 	// out of the real filesystem (the real helper is covered by hostpaths_test).

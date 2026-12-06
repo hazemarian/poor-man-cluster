@@ -58,7 +58,7 @@ func (f *fakeServices) Exec(_ context.Context, _, _ string, argv []string) (*ser
 
 func newServicesServer(fs *fakeServices) *httptest.Server {
 	return httptest.NewServer(New(Deps{
-		Lookup:   &fakeLookup{users: map[string]*auth.User{"tok": {ID: 1, Name: "admin"}}},
+		Lookup:   &fakeLookup{users: map[string]*auth.User{"tok": {ID: 1, Name: "admin", Role: auth.RoleOperator}}},
 		Services: fs,
 	}))
 }

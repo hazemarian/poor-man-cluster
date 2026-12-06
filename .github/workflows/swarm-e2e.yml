@@ -118,6 +118,24 @@ jobs:
           sudo mkdir -p /var/stack/data /var/stack/backup /var/stack/nodestat
           sudo chmod 0777 /var/stack/data /var/stack/backup /var/stack/nodestat
 
+      # DIAGNOSTIC (uncommitted, for the /tmp bind-source failure) — what the
+      # daemon on this runner can actually see.
+      #
+      # The failing mount names a path the test process just created, on the same
+      # machine. These four lines separate "the path was never created" from "the
+      # daemon is not this filesystem": a DockerRootDir/Server on another host, or
+      # a failing bind probe while `ls -ld "$PWD"` succeeds, means the daemon is
+      # not this runner — and then the fix belongs in the harness, not the
+      # renderer. Remove this step once the question is settled.
+      - name: Diagnose docker and volume-root visibility
+        run: |
+          set -x
+          env | grep -i docker || true
+          docker context show || true
+          docker info --format 'DockerRootDir={{.DockerRootDir}} Server={{.Name}} OS={{.OperatingSystem}}'
+          docker node ls || true
+          docker run --rm -v "$PWD:/w" busybox:1.36 sh -c 'ls -ld /w' || echo "bind probe FAILED"
+
       - name: swarm e2e
         env:
           PMCLUSTER_E2E_SWARM: "1"

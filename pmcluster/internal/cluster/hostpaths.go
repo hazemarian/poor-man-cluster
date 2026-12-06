@@ -6,6 +6,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/manifest"
 )
 
 // Host paths the platform's own stacks bind-mount from the node.
@@ -166,4 +168,20 @@ var ensurePlatformHostDirs = ensurePlatformHostDirsReal
 // non-default root never needs a root-owned /var/stack.
 func ensurePlatformHostDirsReal(volumeRoot string) error {
 	return ensureHostDirs(platformHostDirs(volumeRoot))
+}
+
+// ensureVolumeDirs creates the host directories a stack's volumes will bind to.
+//
+// It is a seam for the same reason the two above are: the real implementation
+// writes to the host, and every test that deploys a platform stack would try to
+// create the default root as an unprivileged user.
+//
+// This exists because a local-driver volume does not create its device: Docker
+// makes a docker-managed volume's directory and nothing at all for a bind. The
+// app-stack pipeline calls manifest.EnsureVolumeDirs for that reason; platform
+// stacks (cluster up / update) did not, so on a fresh host the first
+// `docker stack deploy edge` created a volume whose device did not exist and the
+// bind failed ENOENT - every 5s, until the health wait expired.
+var ensureVolumeDirs = func(composeYAML []byte) error {
+	return manifest.EnsureVolumeDirs(composeYAML, hostMkdirAll)
 }
