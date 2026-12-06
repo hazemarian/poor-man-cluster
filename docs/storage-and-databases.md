@@ -148,8 +148,8 @@ The DSL enforces the layout rather than documenting it:
   deliberate exception and are emitted verbatim.
 - **The leader tells each node which directories to prepare, and the node makes them.** The list
   travels in the assignment every node already polls for its runner decision
-  (`volume_dirs`), computed from the newest revision of every stack: for each service whose
-  `io.pmcluster.node` label names that node, the `driver_opts.device` of its volumes. The node
+  (`volume_dirs`), computed from the **live swarm spec** — the `io.pmcluster.node` label each
+  service was placed with, its mounts, and the `device` of its pmcluster volumes. The node
   creates anything missing at 0755 on every pass, before any task can be scheduled — so a service
   pinned to a machine other than the leader's is not rejected at mount first and repaired later.
 - **A per-node volume-repair loop owns the directories it did not create**, fixing ownership to the

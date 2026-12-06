@@ -7,6 +7,26 @@ docs under `docs/` describe the platform as built.
 `git log` and the release pages — nothing was reconstructed after the fact, because a changelog written from
 memory is worse than one that states its range.
 
+## v0.2.411 — volume prep reads the live spec, and refuses to resurrect lost data
+
+v0.2.410 got the channel right and the source wrong. It computed each node's
+directories from the stored rendered YAML, and a probe against this cluster returned
+**zero** for every node: the `io.pmcluster.node` label is stamped on a service when it
+is *placed*, so older revisions carry it and the newest may not. A channel that always
+sends an empty list is a no-op dressed as a fix.
+
+Now the leader reads the **live swarm spec** — `ServiceList` for the node label, the
+service's mounts, and the volume's device for pmcluster's local-driver binds — which
+also reflects a service moved after its last deploy.
+
+And one behaviour the first cut would have got dangerously wrong: creating a missing
+directory is right for a first deploy and wrong for data that disappeared. The repair
+sweep already refuses to recreate a directory when the node has run the service before;
+preparation now refuses on the same evidence, read from the filesystem: if
+`<volume_root>/<app>` exists and the volume directory under it does not, something
+removed it, and recreating it would boot the app on an empty database. It logs an error
+and leaves the decision to the operator.
+
 ## v0.2.410 — volume directories are prepared by the node that will mount them
 
 A pmcluster volume is a local-driver **bind** (`driver_opts.device: <volume_root>/<app>/<vol>`), so
