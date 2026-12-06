@@ -478,9 +478,10 @@ func waitStackGone(t *testing.T, ctx context.Context, stack string, deadline tim
 	for {
 		out, err := dockerRunNoFail(ctx, "stack", "services", "--format", "{{.Name}}", stack)
 		last = strings.TrimSpace(out)
-		// `nothing found in stack` is the answer for a stack no service belongs to
-		// any more; an empty listing with a nil error is the same fact one step later.
-		if err != nil && strings.Contains(out, "nothing found in stack") {
+		// Docker answers `Nothing found in stack: <name>` (capital N) once no service
+		// belongs to the stack any more; an empty listing with a nil error is the same
+		// fact one step later.
+		if err != nil && strings.Contains(strings.ToLower(out), "nothing found in stack") {
 			return
 		}
 		if err == nil && last == "" {
@@ -507,7 +508,9 @@ func removeSecretWhenReleasable(t *testing.T, ctx context.Context, name string, 
 	var last string
 	for {
 		out, err := dockerRunNoFail(ctx, "secret", "rm", name)
-		if err == nil || strings.Contains(out, "no such secret") {
+		lower := strings.ToLower(out)
+		// Removed, or already gone — either answers the question the caller asks.
+		if err == nil || strings.Contains(lower, "not found") || strings.Contains(lower, "no such secret") {
 			return
 		}
 		last = strings.TrimSpace(out)
