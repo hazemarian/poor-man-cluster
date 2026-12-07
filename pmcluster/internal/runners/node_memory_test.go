@@ -107,7 +107,7 @@ func TestValidateNodeMemory_RefusesWhatTheDaemonWould(t *testing.T) {
 	for _, bad := range []string{
 		"node-3-w",     // no cap
 		"node-3-w=",    // empty cap
-		"=1200m",         // no host
+		"=1200m",       // no host
 		"node-3-w=abc", // not a quantity
 		// NOTE: "node-3-w=1200" is deliberately NOT here. A bare number is bytes
 		// in Docker's grammar and ValidateMemory has always accepted it (pinned by

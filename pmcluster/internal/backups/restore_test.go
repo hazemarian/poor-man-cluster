@@ -64,8 +64,8 @@ func TestRestore_StripsDataPrefix(t *testing.T) {
 	// including the root dir entry itself (maps to "." — must not trip the
 	// escape guard).
 	writeTarGzDirs(t, dir, "backup-node1-2026-09-21T03-00-00.tar.gz", "backup/data", map[string]string{
-		"shopapp/shopapp_data/shopapp.db":     "db-bytes",
-		"demoenv/demoenv_data/notes.md": "note",
+		"shopapp/shopapp_data/shopapp.db": "db-bytes",
+		"demoenv/demoenv_data/notes.md":   "note",
 	})
 	if err := st.RecordDiscoveredBackup(ctx, "backup-node1-2026-09-21T03-00-00.tar.gz",
 		filepath.Join(dir, "backup-node1-2026-09-21T03-00-00.tar.gz"), time.Now().Unix()); err != nil {
@@ -205,7 +205,7 @@ func TestBrowse_TarGzListsEntries(t *testing.T) {
 	dir := t.TempDir()
 	writeTarGzDirs(t, dir, "run.tar.gz", "backup/data", map[string]string{
 		"shopapp/shopapp_data/shopapp.db": "sqlite",
-		"shopapp/config.yaml":         "config",
+		"shopapp/config.yaml":             "config",
 	})
 	svc := &Local{Store: st}
 	id, err := st.CreateBackup(context.Background(), "shopapp", 1)

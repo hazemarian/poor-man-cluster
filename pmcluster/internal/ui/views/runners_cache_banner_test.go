@@ -54,8 +54,8 @@ func TestRunnerCacheWarningIsLoudOnThePage(t *testing.T) {
 	}
 	out := buf.String()
 	for _, want := range []string{
-		`banner warn`,                 // the amber banner, not an info line
-		"6.2GB",                       // the measurement
+		`banner warn`,               // the amber banner, not an info line
+		"6.2GB",                     // the measurement
 		"pmc-node-6-w-org-cache-go", // the volume to prune
 	} {
 		if !strings.Contains(out, want) {

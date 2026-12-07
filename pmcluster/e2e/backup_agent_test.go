@@ -113,7 +113,7 @@ func TestBackupAgentPerStackEndToEnd(t *testing.T) {
 	state := t.TempDir()
 	const node = "bh3e42i41uae6fd3mlkv7qfjg"
 
-	seedAgentStack(t, root, "erpalpha", true)    // has a database
+	seedAgentStack(t, root, "erpalpha", true)            // has a database
 	seedAgentStack(t, root, "companyapp-pvc-cms", false) // files only
 	writeAgentPlan(t, state, node, "erpalpha", "companyapp-pvc-cms")
 
