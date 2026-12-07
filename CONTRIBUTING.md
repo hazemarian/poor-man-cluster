@@ -24,12 +24,19 @@ commands, flags and DSL fields that the code actually has. If you document a com
 write it in the same commit or CI fails. Adding a doc under `docs/` also requires adding it to the index in
 `docs/README.md` — the reverse is checked as well, so the index may not name a file that does not exist.
 
-### The end-to-end suite needs a real cluster
+### The end-to-end suite needs a Docker engine with Swarm
 
-`swarm-e2e` (`.github/workflows/swarm-e2e.yml`) deploys, fails over and restores against real nodes. It cannot
-pass on a laptop, and it is not expected to: a red `swarm-e2e` from a fork means the runner has no cluster, not
-that your change is wrong. If your change touches the deploy path, say in the pull request how you verified it
-on a node — a transcript is worth more than a green badge.
+`swarm-e2e` (`.github/workflows/swarm-e2e.yml`) brings a real cluster up and down, deploys, fails over and
+restores. It runs on a **hosted** runner (`ubuntu-latest`) that provisions its own throwaway swarm — one fresh
+engine per group, eight groups in a matrix — so a fork gets the same environment as this repository. It also
+runs on a laptop: any reachable Docker engine is enough, because the harness initialises a single-node swarm
+itself when the engine reports one is not active. `PMCLUSTER_E2E_SWARM=0` forces a skip; `=1` forces the tier and
+**fails** instead of skipping when the engine is missing — that is CI's mode, so a runner that loses Docker goes
+red rather than green. Run one group at a time (`go test -tags=e2e -run TestClusterUp ./e2e/`): a full pass is
+several `cluster up`/`down` cycles plus cold image pulls.
+
+If your change touches the deploy path, say in the pull request how you verified it on a node — a transcript is
+worth more than a green badge.
 
 ## What CI enforces
 
@@ -37,7 +44,8 @@ on a node — a transcript is worth more than a green badge.
 |---|---|
 | `pmcluster` | `go vet`, build, unit + smoke tests, `golangci-lint` (newer than most local copies, so run it locally too) |
 | `docs` | the docs-vs-code check above, including index completeness |
-| `swarm-e2e` | a real swarm; self-hosted runner only |
+| `swarm-e2e` | a Docker engine with Swarm; hosted runner, own throwaway swarm per group |
+| `storage e2e` | a hosted runner and nothing else: `storage provision` creates a loop-backed LVM volume, the job snapshots it, and then reboots to prove the data came back |
 | `release` | triggered by pushing a tag `v*`; builds darwin/linux × amd64/arm64, writes checksums, publishes the release |
 
 ## Conventions that will get a change sent back

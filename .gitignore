@@ -52,3 +52,6 @@ pmcluster/pmcluster
 
 # Per-deployment inventory: real addresses, keys and accounts never ship
 INVENTORY.md
+
+# Maintainer's reply to a security report: kept locally, never published
+SECURITY-RESPONSE.md

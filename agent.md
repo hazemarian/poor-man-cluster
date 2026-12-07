@@ -1004,10 +1004,13 @@ E2e tests:
 ```
 go test -timeout 10m -tags=e2e -count=1 ./e2e/...
 ```
-CI workflows: `pmcluster.yml` (lint+build+unit+smoke e2e) gates main;
-`swarm-e2e.yml` (non-blocking real-swarm e2e); `release.yml` on v* tags
-cross-compiles 4 tarballs + SHA256SUMS + builds/pushes pmcluster-edge image
-to `ghcr.io/hazemarian/pmcluster-edge`.
+CI workflows: `pmcluster.yml` (lint + build + unit + smoke e2e) is the gate
+everyone waits for; `docs.yml` runs the docs-vs-code check; `swarm-e2e.yml` runs
+eight real-swarm groups on a hosted runner, each provisioning its own throwaway
+swarm; `storage-e2e.yml` proves volume provisioning survives a reboot;
+`release.yml` on v* tags cross-compiles 4 tarballs + SHA256SUMS + builds/pushes
+the pmcluster-edge image to `ghcr.io/hazemarian/pmcluster-edge`. `main` is
+unprotected, so no check is technically required — green is a convention.
 
 Release flow for the node: tag → `install.sh | VERSION=vX bash` → verify
 daemon `/health`, edge image pin, console 302 → `/web/`, `pmcluster tls site show`.
