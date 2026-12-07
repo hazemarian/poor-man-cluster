@@ -3,9 +3,102 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.412**. Below v0.2.371 the file is
-partial: releases with no entry are in `git log` and the release pages, and nothing was reconstructed after
-the fact, because a changelog written from memory is worse than one that states its range.
+**Coverage:** entries are complete from **v0.2.371 through v0.2.418**, plus an `Unreleased` section for
+what has landed since. Below v0.2.371 the file is partial: releases with no entry are in `git log` and the
+release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
+worse than one that states its range.
+
+## Unreleased — the platform's volume root is the platform's to keep
+
+`cluster up` never had a `--volume-root` flag, so the e2e groups that hand themselves a writable root
+had nothing to pass: three of them died inside cobra's argument parsing in ~3 seconds, which reads like
+an infrastructure failure rather than a missing flag registration.
+
+- **`cluster up --volume-root`** is registered with the wizard's own name and help, and the value is not
+  only that run's render input — it becomes the `volume_root` setting. Every other reader (the daemon's
+  convergence pass, the backup agent, app deploys) reads the setting, so a flag-only root would have
+  drifted the platform stacks back to `/var/stack` on the first reconcile.
+- **A volume root a container writes into cannot live under `t.TempDir()`.** The platform now creates the
+  directories it binds, so the containers put root-owned files there and the test process cannot unlink
+  them: four e2e groups passed every assertion and went red at teardown with `unlinkat …/pmui-data/
+  pmcluster-ui.db: permission denied`. `e2eVolumeRoot()` gives the platform a uniquely named tree under
+  `$HOME` (also the only path a Docker Desktop VM sees) and says so when it cannot remove it.
+- **The console offers a reveal control only to a role that may reveal.** `secrets.reveal` was enforced on
+  the route but not in the chrome, so an operator — a seed that deliberately lacks reveal — was handed a
+  button that answers 403. All six places now ask the same resolver (`{{can "secrets.reveal"}}`), and a
+  test walks both pages as an admin (control present) and as an operator (control absent, row still
+  rendered, so an empty page cannot satisfy the check).
+- **Teardown waits are outcome-based.** Six sleeps became polls on what the test actually needs: a stack
+  name out of the swarm store, a secret released by its service, a service listed after a 202, and a
+  redeploy in a later unix second than the revision it must beat. One lesson cost two CI runs — `docker
+  stack services <gone>` prints `Nothing found in stack:` **and exits 0**, so a wait that reads the exit
+  status burns its whole deadline and then fails with the message that said the object was gone.
+- **`CONTRIBUTING.md` no longer describes a CI that does not exist.** It claimed `swarm-e2e` cannot pass
+  on a laptop and runs on a self-hosted runner; it runs on `ubuntu-latest`, eight matrix groups, each
+  provisioning its own throwaway swarm, and the harness initialises a single-node swarm itself. The
+  override is `PMCLUSTER_E2E_SWARM` (0 skip, 1 force-and-fail), and `storage e2e` is documented alongside.
+
+## v0.2.418 — the three default-root e2e groups own a volume root of their own
+
+`TestClusterUp`, `TestSetupWizardNoSSO` and `TestTerminalExecE2E` ran `cluster up` against
+`/var/stack/data`, which a non-root CI user cannot create — so the workflow pre-created it with `sudo`
+and the suite never exercised the platform's own provisioning. They now pass `--volume-root` under their
+own tree, the way the other groups already did, and the platform creates its tree there.
+
+The backup agent's warning is the evidence this is a fix rather than a workaround: with the `sudo mkdir`
+gone it reports `read /var/stack/data: no such file or directory` — the platform correctly saying the
+root it was told to use does not exist, instead of the workflow quietly making it true.
+
+## v0.2.417 — the suite creates nothing for the platform, and the agent owns its state dir
+
+Two halves of one rule: a component creates the paths it writes to.
+
+`backupagent.WritePlan` now `MkdirAll`s its cache directory. It was the only writer of
+`<state-dir>/plan.json` and it assumed `/var/lib/pmcluster-backup` existed, so the first run on a fresh
+host logged `backup plan not published` and silently fell back to listing the volume root — which is why
+`TestClusterUp` and `TestSetupWizardNoSSO` failed on a clean machine and nowhere else.
+
+And the workflow no longer pre-creates `/var/stack/{data,backup,nodestat}` with `sudo mkdir`. That line
+kept a platform that failed to create its own host directories green: the missing-directory bug reached
+`main` and stayed red for a fortnight while the suite passed around it. The diagnostic step added while
+chasing a wrong hypothesis went with it.
+
+## v0.2.416 — writing a secret and reading it back are different amounts of trust
+
+`secrets.reveal` is its own catalogue permission, granted to admin and refused on the route, so plaintext
+is no longer covered by `secrets.write`. A new entry in the catalogue ("Read a secret's plaintext value.")
+names it, and the route table checks it ahead of the stack and settings rules — both reveal paths, the
+per-stack one and the cluster one, fall under it.
+
+Enforced in the route map rather than with a role test inside a handler: the same resolver answers
+`RequirePermission` and the templates' `can` helper, so a page and its route cannot disagree.
+
+## v0.2.415 — the secrets API is admin-only
+
+It was mounted on the bare authenticated router, so any valid token — a viewer's included — could list
+every stack's secret names and call reveal for the plaintext. Admin, not merely authenticated.
+
+## v0.2.414 — cluster settings are admin-only on the API
+
+That document carries the registry logins, the Parseable password and the webhook secrets, so an
+operator-tier token reading it was the configs exposure one tier up. Gated to admin, and the scope test
+now asserts 403 for an operator token instead of 200 — the policy change stated as a test.
+
+## v0.2.413 — platform stacks create the volume directories they bind
+
+`cluster up`/`cluster update` deploy the platform stacks through `deployStack`, which rendered the
+compose and called `docker stack deploy` directly: it never ran `manifest.EnsureVolumeDirs`, which the
+app-stack pipeline does.
+
+That was harmless until v0.2.396 turned edge's `pmui-data` from a docker-managed volume (Docker creates
+the directory) into a local-driver bind (Docker creates nothing). On a fresh host the service was created
+with device `<root>/edge/pmui-data`, the node's bind failed `ENOENT` every 5s, and the stack died at the
+health wait — and it never reproduced on a machine that had once deployed a stack, which is why CI caught
+it on the first run after that commit and nowhere else.
+
+`deployStack` now ensures those directories before the deploy, through a seam so tests that render the
+default root do not try to write `/var/stack`. This is the deploy machine's half; other nodes' paths are
+created by their own sweep, as documented in `docs/deployment-lifecycle.md`.
 
 ## v0.2.412 — a task that never started is not evidence of lost data
 
