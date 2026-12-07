@@ -217,7 +217,7 @@ The full doc map lives at **[docs/README.md](docs/README.md)** — the DSL refer
 ## Support and versioning
 
 Pre-1.0, so: **the latest release is supported**, fixes ship as a new tag, and older tags are not patched.
-Upgrade with `pmcluster/hack/upgrade-nodes.sh <version>`. Security reports and the disclosure process are in
+Upgrade with `pmcluster cluster upgrade <version>`. Security reports and the disclosure process are in
 [SECURITY.md](SECURITY.md); the things this platform deliberately does not do are in
 [docs/limitations.md](docs/limitations.md). How to build, test and send a change: [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -231,84 +231,60 @@ Built and maintained by **Hazem Arian** — [hazeem.arian@gmail.com](mailto:haze
 
 ## Upgrading a server
 
-Updating the pmcluster binary on the nodes is a scripted, verifiable step. There is no
-`upgrade` subcommand: `cluster update` reconciles platform *stacks and configs*, and does not replace the
-binary on each node. `pmcluster/hack/upgrade-nodes.sh <version>` does that.
+`pmcluster cluster upgrade <version>` replaces the binary on every node — workers, then follower
+managers, then the **leader last** — and it verifies each step before touching the next one:
+
+- the release tarball is downloaded and its **SHA256 checked** against `SHA256SUMS.txt`;
+- the binary is copied over the SSH exec channel (`ssh … "cat > /tmp/pmcluster.new"`), so a host that
+  disables the SFTP subsystem is not a runner-up;
+- after the restart it waits for `/health` to answer **with the new version in the body** —
+  `systemctl is-active` reports "active" for a binary that crash-loops, which is why the older shell
+  script could not tell a bad release from a good one;
+- a node that does not come up healthy is **rolled back** to the binary it was running before, and the
+  rollout stops there: the nodes it had not reached are left alone.
+
+The previous binary is kept as `/usr/local/bin/pmcluster.<version>.prev`, and a rollout is **resumable**
+— a node already on the target version is skipped, so a failed run continues by running the same command
+again.
 
 ```bash
-# from a checkout; needs gh + ssh. Followers first, leader last; checksum verified before anything installs.
-PMCLUSTER_NODES=203.0.113.11,203.0.113.12,203.0.113.10 \
-  pmcluster/hack/upgrade-nodes.sh v0.2.213
-```
-
-The script downloads `pmcluster-<version>-linux-amd64.tar.gz` + `SHA256SUMS.txt`, verifies the SHA256, copies
-the binary to each node over `ssh … "cat > /tmp/pmcluster.new"`, stages it in `/tmp`, installs it to
-`/usr/local/bin/pmcluster`, restarts the unit, and reports the version before/after on every node. Only once
-every node agrees does it run `cluster update` on the leader. The previous binary is kept as
-`/usr/local/bin/pmcluster.<version>.prev`.
-
-**Environment variables:**
-
-| Var | Default | Meaning |
-|---|---|---|
-| `PMCLUSTER_NODES` | *(empty)* | Comma-separated node IPs. **Pass this in practice** — see below. Selects *which* nodes to touch; the restart order is still derived from the swarm when a seed answers. |
-| `PMCLUSTER_SEED` | *(empty)* | One reachable node to discover the swarm from; used only when `PMCLUSTER_NODES` is empty (and as the ordering seed when it is set). |
-| `PMCLUSTER_SSH_KEY` | `~/.ssh/id_ed25519` | SSH private key used for every node. |
-| `PMCLUSTER_SSH_USER` | `root` | SSH user for every node. Set it per-deployment when an account is not `root`. |
-
-**Ordering:** workers and follower managers are upgraded **before the leader**, which goes last, so the swarm
-never loses its only manager mid-upgrade. "Leader last" is a safety property, not a preference: even when you
-name the nodes with `PMCLUSTER_NODES`, the script reads each node's role from the swarm and reorders them.
-Only if the swarm cannot be read does it fall back to the order you gave (never aborting).
-
-**Failure semantics:** every step that can fail is fatal. If a node's copy or install fails, the script
-finishes the loop and exits non-zero — a partial upgrade cannot pass silently. The copy is strictly before
-the install, so a copy failure leaves that node byte-for-byte untouched.
-
-**Always pass `PMCLUSTER_NODES`.** Discovery reads each node's `Status.Addr`, which on these clusters is the
-swarm-**internal** address (`10.7.224.x`) — unreachable from outside. The script discovers the nodes happily
-and then cannot SSH to any of them.
-
-**Two deployment shapes, and what trips you up on each.** Keep your own node list in a private file (this
-repository ships none):
-
-- **Multi-node managers** — several nodes behind one leader; key in `~/.ssh/`, user `root`.
-- **Single-node manager with a non-root user** — one node, a regular account, `sudo -n` over SSH.
-
-```bash
-# multi-node: followers first, leader last (the script reorders anyway)
-PMCLUSTER_NODES=203.0.113.11,203.0.113.12,203.0.113.10 \
-  PMCLUSTER_SSH_KEY=~/.ssh/id_ed25519_cluster \
-  pmcluster/hack/upgrade-nodes.sh <version>
+# multi-node: workers first, follower managers next, the leader last (the command derives the order
+# from the swarm; listing the nodes only decides WHICH nodes it touches)
+pmcluster cluster upgrade v0.2.418 \
+  --nodes 203.0.113.11,203.0.113.12,203.0.113.10 \
+  --key ~/.ssh/id_ed25519_cluster
 ```
 
 ```bash
-# single node, non-root user (needs passwordless sudo)
+# single node, non-root account (it needs passwordless sudo); --dry-run prints the plan
 PMCLUSTER_NODES=203.0.113.20 PMCLUSTER_SSH_USER=deployer \
   PMCLUSTER_SSH_KEY=~/.ssh/id_ed25519_solo \
-  pmcluster/hack/upgrade-nodes.sh <version>
+  pmcluster cluster upgrade <version> --dry-run
 ```
 
-Three traps in the single-node shape, each of which looks like something it isn't — the addresses above are
-from the documentation range (RFC 5737), not real hosts:
+| Flag | Env | Meaning |
+|---|---|---|
+| `--nodes` | `PMCLUSTER_NODES` | comma-separated addresses — the **public** ones you can SSH to. The swarm reports internal addresses, and an upgrade that guesses them lands on the wrong host. |
+| `--key` | `PMCLUSTER_SSH_KEY` | SSH private key (default `~/.ssh/pmcluster_ed25519`) |
+| `--user` | `PMCLUSTER_SSH_USER` | SSH user (default `root`; a non-root account needs `sudo -n`) |
+| `--arch` | | artifact architecture (default `amd64`) |
+| `--dry-run` | | print the plan, touch nothing |
 
-- **A wrong SSH user and a wrong key produce the same error.** `Permission denied (publickey)` is what you
-  get when the key is right and the username is not, so a username typo sends you re-checking the key path.
-  Confirm the account before the key.
-- **`scp` needs the SFTP subsystem.** With SFTP disabled server-side, a copy fails with `scp: Connection
-  closed` — the same message an auth refusal or a fail2ban ban produces, though it is neither. That is why the
-  script copies with `ssh … "cat > /tmp/pmcluster.new"` as the primary path; `scp -O` is only a fallback.
-- **zsh does not word-split unquoted variables.** The remote login shell is the account's own, so a shell
-  indirection like `SUDO="sudo -n"; $SUDO install …` tries to exec a command named literally `sudo -n` and
-  dies with `zsh: command not found: sudo -n` — the non-root install then never runs. The script writes the
-  privileged step once per branch (`if [ "$(id -u)" -eq 0 ]; then install …; else sudo -n install …; fi`),
-  which cannot depend on any shell's splitting behaviour.
-
-Then reconcile the platform:
+Then reconcile the platform on the leader:
 
 ```bash
 pmcluster cluster update
 ```
+
+Two traps in the SSH shape, each of which looks like something it isn't — the addresses above are from
+the documentation range (RFC 5737), not real hosts:
+
+- **A wrong SSH user and a wrong key produce the same error.** `Permission denied (publickey)` is what you
+  get when the key is right and the username is not, so a username typo sends you re-checking the key path.
+  Confirm the account before the key.
+- **Repeated SSH attempts trip fail2ban**, after which the leader refuses connections while the followers
+  still answer. Slow down rather than retrying hard, and check followers to confirm the cluster is
+  otherwise healthy.
 
 **Two things to know before you run either**, both learned the hard way:
 

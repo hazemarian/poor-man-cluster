@@ -35,8 +35,9 @@ said explicitly rather than folded into "fixed in the next release".
 Pre-1.0, so the policy is deliberately blunt:
 
 - **The latest release is supported.** Fixes ship as a new tag; there are no backports to older tags.
-- Older tags are **not** patched. Upgrade with `pmcluster/hack/upgrade-nodes.sh <version>` — a binary swap
-  that verifies checksums and upgrades followers before the leader (see the README).
+- Older tags are **not** patched. Upgrade with `pmcluster cluster upgrade <version>` — a binary swap that
+  verifies checksums, gates every node on a `/health` answer carrying the new version, rolls a bad node
+  back, and upgrades followers before the leader (see the README).
 - A security fix that requires a rotation is announced in `CHANGELOG.md` under the release that ships it,
   with the rotation step named.
 

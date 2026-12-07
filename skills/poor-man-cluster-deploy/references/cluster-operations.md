@@ -63,24 +63,39 @@ Push a `v*` tag; the release workflow cross-compiles the binaries and pushes the
 git tag v0.2.213 && git push origin v0.2.213
 ```
 
-#### 2. Replace the binary on every node — `hack/upgrade-nodes.sh`
+#### 2. Replace the binary on every node — `pmcluster cluster upgrade`
 
 ```bash
-pmcluster/hack/upgrade-nodes.sh <version>
+pmcluster cluster upgrade <version> --nodes <ip>,<ip>,<ip> --key ~/.ssh/<key>
 ```
 
-Run from a checkout (needs `gh` and `ssh`). It downloads `pmcluster-<version>-linux-amd64.tar.gz` + `SHA256SUMS.txt`, **verifies the checksum**, copies the binary to each node, stages it in `/tmp`, installs it to `/usr/local/bin/pmcluster`, restarts the unit, and prints the version before/after per node. Only once every node agrees does it run `cluster update` on the leader, so the re-render is done by the new version everywhere. The previous binary is kept as `/usr/local/bin/pmcluster.<version>.prev`.
+The command downloads `pmcluster-<version>-linux-amd64.tar.gz` + `SHA256SUMS.txt`, **verifies the
+checksum**, copies the binary to each node over the SSH exec channel (`ssh … "cat > /tmp/pmcluster.new"`,
+so SFTP is not required), installs it to `/usr/local/bin/pmcluster`, restarts the unit, and **waits for
+`/health` to answer with the new version in the body**. The previous binary is kept as
+`/usr/local/bin/pmcluster.<version>.prev`.
 
-| Env var | Default | Meaning |
+A node that does not come up healthy is **rolled back** to the binary it was running, and the rollout
+stops there — nodes it had not reached are left alone. The rollout is resumable: a node already on the
+target version is skipped, so a failed run is continued by re-running the same command. Once every node
+agrees, run `pmcluster cluster update` on the leader so the re-render is done by the new version
+everywhere.
+
+| Flag | Env default | Meaning |
 |---|---|---|
-| `PMCLUSTER_NODES` | *(empty)* | Comma-separated node IPs. **Pass this in practice** — see the discovery caveat below. Selects *which* nodes to touch; the restart order is still derived from the swarm when a seed answers. |
-| `PMCLUSTER_SEED` | *(empty)* | One reachable node to discover the swarm from; used only when `PMCLUSTER_NODES` is empty (and as the ordering seed when it is set). |
-| `PMCLUSTER_SSH_KEY` | `~/.ssh/id_ed25519_cluster` | SSH private key. |
-| `PMCLUSTER_SSH_USER` | `root` | SSH user for every node. Set to `deployer` for the deployer node. |
+| `--nodes` | `PMCLUSTER_NODES` | Comma-separated addresses you can SSH to. **Pass the public IPs** — see the caveat below. |
+| `--key` | `PMCLUSTER_SSH_KEY`, else `~/.ssh/pmcluster_ed25519` | SSH private key. |
+| `--user` | `PMCLUSTER_SSH_USER`, else `root` | SSH user; a non-root account needs `sudo -n`. |
+| `--arch` | `amd64` | Artifact architecture. |
+| `--dry-run` | — | Print the plan and touch nothing. |
 
-**Ordering:** workers and follower managers are upgraded **before the leader**, which goes last, so the swarm never loses its only manager mid-upgrade. This is a safety property, not a preference: even with `PMCLUSTER_NODES` set, the script reads each node's role from the swarm and reorders the list — falling back to the stated order (never aborting) only if the swarm cannot be read.
+**Ordering:** workers, then follower managers, then the **leader last**, derived from the swarm. Where
+the swarm's role lookup cannot match a stated address (it compares against each node's internal
+`Status.Addr`), your stated order is used as-is — so put the leader last in `--nodes`.
 
-**Failure semantics:** every step that can fail is fatal. If any node's copy or install fails, the script sets `FAILED`, finishes the loop, and exits non-zero (`✖ upgrade incomplete — some nodes are still on the old binary`) — a partial upgrade never passes silently. The copy is deliberately separate from **and strictly before** the install, so a copy failure leaves that node byte-for-byte untouched and prints `copy FAILED … nothing changed on this node`. A half-upgraded cluster is treated as worse than an un-upgraded one.
+**Failure semantics:** every step that can fail is fatal and the run exits non-zero — a partial upgrade
+never passes silently, and a node that fails its health gate is rolled back rather than left half-done.
+A half-upgraded cluster is treated as worse than an un-upgraded one.
 
 **The two deployment shapes** (the access facts are general; the inventory is not):
 
@@ -90,24 +105,26 @@ Node lists, key paths and account names are **per-deployment and belong in a pri
 - **Single node, non-root account** — one manager, a regular account, `sudo -n` over SSH.
 
 ```bash
-# multi-node (followers-first order; the leader is listed last)
-PMCLUSTER_NODES=203.0.113.11,203.0.113.12,203.0.113.13,203.0.113.10 \
-  PMCLUSTER_SSH_KEY=~/.ssh/id_ed25519_cluster \
-  pmcluster/hack/upgrade-nodes.sh <version>
+# multi-node (followers first; the leader is listed last)
+pmcluster cluster upgrade <version> \
+  --nodes 203.0.113.11,203.0.113.12,203.0.113.13,203.0.113.10 \
+  --key ~/.ssh/id_ed25519_cluster
 
 # single node, non-root user (needs passwordless sudo)
 PMCLUSTER_NODES=203.0.113.20 PMCLUSTER_SSH_USER=deployer \
   PMCLUSTER_SSH_KEY=~/.ssh/id_ed25519_solo \
-  pmcluster/hack/upgrade-nodes.sh <version>
+  pmcluster cluster upgrade <version> --dry-run
 ```
 
-> **Always pass `PMCLUSTER_NODES`.** Discovery reads each node's `Status.Addr`, which on these clusters is the swarm-**internal** address (`10.7.224.x`) — unreachable from outside. The script discovers them happily and then cannot SSH to a single one (it now prints a warning on stderr saying exactly this). Pass the public IPs explicitly, or set `PMCLUSTER_SEED` to a host from which those internal addresses do resolve.
+> **Always pass the reachable addresses.** The swarm reports each node's `Status.Addr`, which on these
+> clusters is the swarm-**internal** address (`10.7.224.x`) — unreachable from outside. The command
+> discovers that list happily and then cannot SSH to a single host. Pass the public IPs explicitly.
 
 #### Traps that cost real time — read before debugging a failed upgrade
 
 1. **A wrong account and a wrong key produce the same error.** A single-node deployment often accepts only its own account and refuses `root` entirely. Sending the correct key to the wrong user fails as `Permission denied (publickey)` — **indistinguishable from a missing or wrong key**, so the obvious move is to re-check the key path when the real problem is the username.
 2. **`scp` needs the SFTP subsystem.** Where sshd disables it, a copy over `scp` fails with `scp: Connection closed`. On OpenSSH 9.x that message also looks like an auth refusal or a fail2ban ban — it is neither, and it sends you into `sshd_config` and firewall rules that were never the problem. The script's **primary copy path is `ssh "$host" "cat > /tmp/pmcluster.new" < "$BIN"`** (the exec channel only, so it works wherever `ssh` works); `scp -O` (legacy SCP protocol, also skips SFTP) is a **fallback only**. `scp` is never the primary path.
-3. **zsh does not word-split unquoted variables.** The remote login shell is the account's own; where it is zsh, an unquoted parameter is never split. The `SUDO="sudo -n"; $SUDO install …` indirection therefore tried to exec a command named literally `sudo -n` and died with `zsh: command not found: sudo -n` — so the non-root install and `systemctl restart` never ran. (The same bug sat in the single-quoted `cluster update` one-liner, where the failure was piped into `grep | tail`, exited 0, and silently skipped the reconcile.) Privileged steps are now written out once per branch — `if [ "$(id -u)" -eq 0 ]; then install …; else sudo -n install …; fi` — which cannot depend on any shell's splitting behaviour.
+3. **A shell indirection is not the problem any more.** The old shell script lost a `SUDO="sudo -n"; $SUDO install …` to zsh's no-word-splitting rule, so the non-root install silently never ran. The command runs the privileged step itself and cannot depend on any remote shell's splitting behaviour — if a non-root node still fails, suspect `sudo -n` (it must not prompt) rather than quoting.
 
 #### 3. Reconcile the platform
 
@@ -124,29 +141,28 @@ curl -fsSL https://raw.githubusercontent.com/hazemarian/poor-man-cluster/main/in
 
 `cluster update` **re-syncs the platform config templates** from the new binary's embedded copies into the store (the DB is the source of truth; operator edits are preserved), then re-renders. Because the `edge-stack.yml` content changed, the **edge stack is re-deployed** automatically and pulls the new version-pinned image. OTel/Traefik/cert are re-applied content-aware as usual. A second `cluster update` with no changes reports `(no stacks redeployed and no configs replaced — nothing to redeploy)`.
 
-Manual `docker service update --image ... edge_pmcluster-edge` is NOT the supported path — always use the tag → binary upgrade (`hack/upgrade-nodes.sh` on a multi-node swarm, `install.sh` on a single node) → `cluster update` flow. On a fresh box, install.sh runs `cluster up` instead (when `PMCLUSTER_DOMAIN` is set). Set `CLUSTER_APPLY=none` to skip the auto apply.
+Manual `docker service update --image ... edge_pmcluster-edge` is NOT the supported path — always use the tag → binary upgrade (`pmcluster cluster upgrade` on a multi-node swarm, `install.sh` on a single node) → `cluster update` flow. On a fresh box, install.sh runs `cluster up` instead (when `PMCLUSTER_DOMAIN` is set). Set `CLUSTER_APPLY=none` to skip the auto apply.
 
 
-## Upgrading a multi-node deployment (`hack/upgrade-nodes.sh`)
+## Upgrading a multi-node deployment (`pmcluster cluster upgrade`)
 
 ```bash
-cd pmcluster
-PMCLUSTER_NODES=<ip>,<ip>,<ip> \
-PMCLUSTER_SSH_KEY=$HOME/.ssh/<key> \
-bash hack/upgrade-nodes.sh v0.2.218
+pmcluster cluster upgrade <version> \
+  --nodes <ip>,<ip>,<ip> \
+  --key $HOME/.ssh/<key>
 ```
 
-The script downloads the release, verifies its checksum, copies the binary over `ssh … "cat > /tmp/x"`
-(SFTP is not required), installs it, restarts the unit, and only then runs `pmcluster cluster update`
-on the last node in the list.
+The command downloads the release, verifies its checksum, copies the binary over `ssh … "cat > /tmp/x"`
+(SFTP is not required), installs it, restarts the unit, gates on `/health` carrying the new version,
+and rolls a bad node back. Then run `pmcluster cluster update` on the leader.
 
 ### Two traps, both silent
 
-**1. A public IP list defeats the role ordering.** The script sorts your list by the swarm's roles, but
+**1. A public IP list defeats the role ordering.** The command sorts your list by the swarm's roles, but
 it matches entries against `docker node inspect … {{.Status.Addr}}` — the *internal* address
 (`10.7.224.x` here). Public IPs match nothing, so every node is treated as a plain worker and your
 stated order is used as-is. "Leader last" is then **your** job: put the leader at the end of
-`PMCLUSTER_NODES`. (Same caveat as discovery: internal addresses are right for ordering and wrong as
+`--nodes`. (Same caveat as discovery: internal addresses are right for ordering and wrong as
 SSH targets.)
 
 **2. A timeout on port 22 is usually a stale address, not a down host.** Before concluding a node is
@@ -164,7 +180,7 @@ provider). Re-run with the address the node reports; do not touch its firewall.
 
 ### Recovering a node reachable only on the internal network
 
-Mirror the script's own steps over a jump host — never `docker service update` your way around it:
+Mirror the command's own steps over a jump host when a node is only reachable on the internal network — never `docker service update` your way around it:
 
 ```bash
 gh release download <version> -R hazemarian/poor-man-cluster -p '*linux-amd64.tar.gz' -p 'SHA256SUMS.txt'

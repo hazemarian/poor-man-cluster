@@ -46,7 +46,7 @@ After enabling or updating SSO, Traefik label convergence takes ~45–60 seconds
 Ensure `OAUTH2_PROXY_COOKIE_DOMAINS` and `OAUTH2_PROXY_WHITELIST_DOMAINS` are **plural** (the singular forms are silently ignored in oauth2-proxy v7). Also verify `OAUTH2_PROXY_REVERSE_PROXY: "true"` is set and the edge container has `trusted-proxy-ip` / `TRUSTED_PROXY_CIDRS` configured for hardening.
 
 ### Edge image not updating after upgrade
-The edge image tag is pinned to the release version (`ghcr.io/hazemarian/pmcluster-edge:<version>`). If the tag doesn't match, override with `PMCLUSTER_EDGE_IMAGE=<tag>`. Always use the release → binary upgrade (`hack/upgrade-nodes.sh`, or `install.sh` on a single node) → `cluster update` flow rather than `docker service update --image` directly.
+The edge image tag is pinned to the release version (`ghcr.io/hazemarian/pmcluster-edge:<version>`). If the tag doesn't match, override with `PMCLUSTER_EDGE_IMAGE=<tag>`. Always use the release → binary upgrade (`pmcluster cluster upgrade`, or `install.sh` on a single node) → `cluster update` flow rather than `docker service update --image` directly.
 
 
 ## Verifying the MCP surface after a deploy
