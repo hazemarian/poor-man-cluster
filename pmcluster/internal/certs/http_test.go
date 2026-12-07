@@ -403,10 +403,14 @@ func TestHostCertAPI_ListExcludesClusterDomain(t *testing.T) {
 
 	resp := doJSON(t, http.MethodGet, srv.URL+"/api/tls/hosts", "tok", nil)
 	b := readBody(t, resp)
-	if strings.Contains(b, "example.com") {
+	// Compare the HOST FIELD, not the whole body: a per-host certificate for a
+	// subdomain legitimately contains the cluster domain as a suffix, so a
+	// substring check would either fail on a working filter or pass on a body
+	// that still listed the cluster domain.
+	if strings.Contains(b, `"host":"example.com"`) {
 		t.Errorf("cluster domain must be excluded from host list; got: %s", b)
 	}
-	if !strings.Contains(b, "bookfair.example.com") {
+	if !strings.Contains(b, `"host":"bookfair.example.com"`) {
 		t.Errorf("host missing from list; got: %s", b)
 	}
 }
