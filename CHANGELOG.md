@@ -33,6 +33,14 @@ an infrastructure failure rather than a missing flag registration.
   redeploy in a later unix second than the revision it must beat. One lesson cost two CI runs — `docker
   stack services <gone>` prints `Nothing found in stack:` **and exits 0**, so a wait that reads the exit
   status burns its whole deadline and then fails with the message that said the object was gone.
+- **Four destructive writes are not MCP tools any more.** `DELETE /api/secrets/{name}`,
+  `DELETE /api/configs/{name}`, `DELETE /api/nodes/{hostname}/storage` and its `/adopt` sibling sat in
+  the `write` tier, which `PMCLUSTER_MCP_WRITES=all` enables — so an agent could delete the credential a
+  running service mounts, or de-register the node a pinned stack's data lives on. They are now excluded
+  from the catalog outright rather than gated: the REST routes and the console keep them, and the tool
+  surface stops advertising work it should refuse. The exclusion list takes `METHOD path`, so the reads
+  and edits on those paths (`GET`/`PUT /api/configs/{name}`, `PUT /api/secrets/{name}`, marking or
+  adopting a storage node) stay available.
 - **`CONTRIBUTING.md` no longer describes a CI that does not exist.** It claimed `swarm-e2e` cannot pass
   on a laptop and runs on a self-hosted runner; it runs on `ubuntu-latest`, eight matrix groups, each
   provisioning its own throwaway swarm, and the harness initialises a single-node swarm itself. The

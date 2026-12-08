@@ -111,6 +111,38 @@ func toolNames(t *testing.T, cs *mcp.ClientSession) map[string]bool {
 	return out
 }
 
+// TestDestructiveWritesAreNotTools pins the exclusion of four destructive
+// operations. A dangerous tool that is merely gated is still a tool the model
+// will offer to run and then have to walk back; these four are not on the
+// surface at all. Excluding one OPERATION must not take the rest of its path
+// with it, so the reads and edits are asserted too.
+func TestDestructiveWritesAreNotTools(t *testing.T) {
+	tools, err := BuildCatalog(pmcdocs.OpenAPI)
+	if err != nil {
+		t.Fatalf("BuildCatalog: %v", err)
+	}
+	have := map[string]bool{}
+	for _, tl := range tools {
+		have[tl.Name] = true
+	}
+	for _, name := range []string{
+		"pmc_delete_secret", "pmc_delete_config",
+		"pmc_unmark_storage_node", "pmc_cancel_storage_node_adoption",
+	} {
+		if have[name] {
+			t.Errorf("%s is still exposed as a tool", name)
+		}
+	}
+	for _, name := range []string{
+		"pmc_get_config", "pmc_update_config", "pmc_update_secret",
+		"pmc_mark_storage_node", "pmc_adopt_storage_node",
+	} {
+		if !have[name] {
+			t.Errorf("%s disappeared — excluding a DELETE must leave the path's other operations alone", name)
+		}
+	}
+}
+
 // The catalog must be exactly the documented operations (minus the excluded
 // ones) plus the curated tools: no tool without an endpoint, no endpoint without
 // a tool — the same promise docscheck makes between spec and handlers.

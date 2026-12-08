@@ -56,6 +56,10 @@ type Tool struct {
 
 // excludedOps are documented operations that must not become tools, each for a
 // reason that is about meaning rather than convenience.
+//
+// A key may be a bare PATH (the whole path is excluded) or "METHOD PATH" (one
+// operation on a path whose reads and edits stay useful, e.g. a config's DELETE
+// next to its GET and PUT).
 var excludedOps = map[string]string{
 	"/health":                                 "liveness probe; the MCP endpoint answering at all is the health signal",
 	"/webhook/{source}":                       "HMAC CI ingress, not an operator action — an agent must not forge a deploy",
@@ -64,6 +68,17 @@ var excludedOps = map[string]string{
 	"/api/public/badge/{stack}/{service}":     "SVG image for READMEs",
 	"/api/services/{stack}/{service}/exec/ws": "interactive websocket; the JSON exec operation covers programmatic use",
 	"/api/mcp": "the MCP endpoint itself: a tool that speaks JSON-RPC to itself is a loop",
+
+	// Destructive writes that an agent must not be able to reach at all — not
+	// merely gated. Deleting a secret or a rendered config strands the service
+	// that mounts it, and de-registering a storage node decides where a pinned
+	// stack's data may live; each is an operator action taken with the value in
+	// front of you, from the console or the CLI. The REST routes stay; only the
+	// tools go, so `pmc_capabilities` cannot advertise what it will not do.
+	"DELETE /api/secrets/{name}":                 "deleting a credential a running service mounts is an operator action, not a tool call",
+	"DELETE /api/configs/{name}":                 "deleting a rendered config strands the service that mounts it at its next restart",
+	"DELETE /api/nodes/{hostname}/storage":       "de-registering a storage node decides where a pinned stack's data may live",
+	"DELETE /api/nodes/{hostname}/storage/adopt": "cancelling an adoption mid-move is how a failover gets half-applied",
 }
 
 // dangerousOps is the small set of documented writes that a misled model must
@@ -107,6 +122,9 @@ func BuildCatalog(spec []byte) ([]Tool, error) {
 			switch up {
 			case "GET", "POST", "PUT", "PATCH", "DELETE":
 			default:
+				continue
+			}
+			if _, skip := excludedOps[up+" "+path]; skip {
 				continue
 			}
 			var op operation

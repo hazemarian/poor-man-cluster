@@ -75,7 +75,13 @@ model.
   - **Surface** — `api` (the full REST control plane) or `mcp`. An MCP key is a
     tool key for an AI client: `/api/mcp` is its whole surface, and every REST
     route answers 403, so it can drive tools without holding a credential that
-    also reads secrets.
+    also reads secrets. The tools follow the API one-for-one, with two deliberate
+    exceptions: the endpoint's own paths (health, the webhook ingress, badge SVGs,
+    the exec websocket) are not tools, and four destructive writes are excluded
+    outright — deleting a secret or a rendered config, and de-registering or
+    un-adopting a storage node. Those stay operator actions in the console and
+    the CLI, so a model can be told to look at a credential but never to delete
+    it.
 
   The table shows scope, tier and surface for every key, because they are
   otherwise indistinguishable after the one-time token panel closes.

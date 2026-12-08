@@ -105,7 +105,7 @@ func TestOnlyConfigUpdateIsPermittedByDefault(t *testing.T) {
 		{"pmc_restart_service", map[string]any{"stack": "shop", "service": "shop_web"}},
 		{"pmc_update_cluster_settings", map[string]any{"settings": map[string]any{"domain": "x.example"}}},
 		{"pmc_create_backup", map[string]any{}},
-		{"pmc_delete_config", map[string]any{"name": "app-cfg"}},
+		{"pmc_delete_webhook", map[string]any{"source": "github-prod"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.tool, func(t *testing.T) {
