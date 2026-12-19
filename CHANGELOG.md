@@ -3,12 +3,11 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.418**, plus an `Unreleased` section for
-what has landed since. Below v0.2.371 the file is partial: releases with no entry are in `git log` and the
+**Coverage:** entries are complete from **v0.2.371 through v0.2.419**. Below v0.2.371 the file is partial: releases with no entry are in `git log` and the
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
 
-## Unreleased — the platform's volume root is the platform's to keep
+## v0.2.419 — the platform's volume root is the platform's to keep
 
 `cluster up` never had a `--volume-root` flag, so the e2e groups that hand themselves a writable root
 had nothing to pass: three of them died inside cobra's argument parsing in ~3 seconds, which reads like
