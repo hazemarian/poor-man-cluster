@@ -22,6 +22,7 @@ Reference chapters in `docs/` are the authority on syntax and settings; this ski
 | Manifest syntax, every field | [`docs/dsl.md`](../../docs/dsl.md) |
 | Settings (`cluster set`, app defaults) | [`docs/settings.md`](../../docs/settings.md) |
 | Configs and secrets | [`docs/secrets-and-configs.md`](../../docs/secrets-and-configs.md) |
+| Applying a tenant document via the API (no CI key) | `references/tenant-config.md` |
 | Health checks and what `doctor` can/cannot see | [`docs/health.md`](../../docs/health.md) |
 | TLS and site certificates | [`docs/tls.md`](../../docs/tls.md) |
 | Webhooks and HMAC sources | [`docs/webhook.md`](../../docs/webhook.md) |
