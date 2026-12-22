@@ -3,9 +3,28 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.419**. Below v0.2.371 the file is partial: releases with no entry are in `git log` and the
+**Coverage:** entries are complete from **v0.2.371 through v0.2.420**. Below v0.2.371 the file is partial: releases with no entry are in `git log` and the
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
+
+## v0.2.420 — the webhook secret opens in a dialog, not above the fold
+
+Creating a webhook source re-rendered the whole Webhooks view with the one-time shared secret in a
+panel at the top. The create form is at the bottom of a long page, so the window stayed scrolled down
+there: the secret rendered above the fold, people took the unchanged-looking page for a failed
+create, and the daemon returns the secret exactly once.
+
+- **The secret is a dialog.** The htmx response now targets `#modal-body` — the same dialog the
+  console already uses for secrets, TLS forms and role editing — so the secret opens over the form
+  instead of somewhere off-screen. It carries the same copy control, source and endpoint rows, and
+  the once-only warning.
+- **The list behind it refreshes out-of-band.** The response also swaps `#view` with a fresh render
+  whose source table already includes the new row, so closing the dialog leaves the page consistent.
+  The success banner is deliberately left out of that render: outliving the dialog it would tell the
+  operator to copy a secret that is no longer on screen.
+- **Errors answer in the same dialog.** An empty source name or a daemon refusal renders the reason
+  there and leaves the form — and what was typed — alone. A POST without htmx still gets the full
+  page with the inline panel, so nothing depends on JavaScript for the secret to be shown.
 
 ## v0.2.419 — the platform's volume root is the platform's to keep
 
