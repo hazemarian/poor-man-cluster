@@ -597,6 +597,34 @@ func TestWebhookCreateOpensSecretInDialog(t *testing.T) {
 	}
 }
 
+// TestWebhookPageRendersConsoleHostEndpoint checks the URL the page hands the
+// operator is the host the edge actually routes /webhook/ on, pmcluster.<domain>
+// — not the bare cluster domain, which serves only the applications.
+func TestWebhookPageRendersConsoleHostEndpoint(t *testing.T) {
+	t.Setenv("PMCLUSTER_DOMAIN", "example.com")
+	daemon := fakeDaemon(t)
+	defer daemon.Close()
+	app := newTestApp(t, daemon)
+	jar := map[string]*http.Cookie{}
+
+	doRequest(t, app, http.MethodPost, "/web/setup", "username=admin&password=supersecret&confirm=supersecret", jar)
+	doRequest(t, app, http.MethodPost, "/web/login", "username=admin&password=supersecret", jar)
+
+	resp := doRequest(t, app, http.MethodGet, "/web/webhooks", "", jar)
+	b := readBody(t, resp)
+	if !strings.Contains(b, "https://pmcluster.example.com/webhook/") {
+		t.Errorf("webhooks page does not show the console host as the receiver base; got: %s", b)
+	}
+	if strings.Contains(b, "https://example.com/webhook/") {
+		t.Errorf("webhooks page still renders the bare cluster domain as the receiver; got: %s", b)
+	}
+
+	_, b = hxPost(t, app, "/web/webhooks", "source=github&description=bookfair ci", jar)
+	if !strings.Contains(b, "POST https://pmcluster.example.com/webhook/github") {
+		t.Errorf("created dialog does not show the console-host endpoint; got: %s", b)
+	}
+}
+
 // TestWebhooksAndAPIKeys drives the Webhooks and API Keys controllers: list,
 // create (surfacing the one-time secret/token), remove, and confirms the secret
 // is NOT present on a subsequent list.

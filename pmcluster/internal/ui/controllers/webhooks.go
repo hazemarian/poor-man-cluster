@@ -73,15 +73,30 @@ type webhookRow struct {
 // endpointBase is the public origin the receiver answers on, or "" when the
 // console was started without a cluster domain — in which case no page can
 // invent a URL and the templates say so instead.
+//
+// The receiver is mounted on the daemon and the edge routes the daemon's API,
+// /webhook/<source> included, only on the console host `pmcluster.<domain>`
+// (internal/cluster/embeds/edge-stack.yml). The bare cluster domain is the
+// applications' domain: it serves neither the receiver nor — where only the
+// console host has a DNS record — anything at all. Rendering
+// `https://<domain>/webhook/<source>` gave operators a URL that 404s at the
+// edge, discovered only when a CI run could not deliver.
 func (c Webhooks) endpointBase() string {
 	domain := strings.TrimSpace(c.Domain)
 	if domain == "" {
 		return ""
 	}
-	if strings.Contains(domain, "://") {
-		return strings.TrimSuffix(domain, "/")
+	// Tolerate a configured origin or trailing slash: PMCLUSTER_DOMAIN is
+	// documented as a bare domain, but a value with a scheme must still yield
+	// the console host rather than a host named after the scheme.
+	if u, err := url.Parse(domain); err == nil && u.Host != "" {
+		domain = u.Host
 	}
-	return "https://" + strings.TrimSuffix(domain, "/")
+	domain = strings.TrimSuffix(domain, "/")
+	if !strings.HasPrefix(domain, "pmcluster.") {
+		domain = "pmcluster." + domain
+	}
+	return "https://" + domain
 }
 
 func endpointFor(base, source string) string {

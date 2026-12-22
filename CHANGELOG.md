@@ -3,9 +3,22 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.420**. Below v0.2.371 the file is partial: releases with no entry are in `git log` and the
+**Coverage:** entries are complete from **v0.2.371 through v0.2.421**. Below v0.2.371 the file is partial:
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
+
+## v0.2.421 — the webhook URL names the host that serves it
+
+The Webhooks page handed out `https://<domain>/webhook/<source>` — the bare cluster domain. The receiver
+is mounted on the daemon, and the edge routes the daemon's API, `/webhook/<source>` included, only on
+the console host `pmcluster.<domain>` (`edge-stack.yml`). On staging the bare domain does not resolve at
+all; elsewhere it would answer an application, not the receiver. Nothing would have surfaced the mistake
+until CI's first signed delivery got a 404.
+
+- **`endpointBase` composes `https://pmcluster.<domain>`**, the same host the stack badges already used,
+  for the receiver stat, each source row's copy-endpoint button and the new-source dialog. A configured
+  origin or trailing slash is normalised to its host, and a value that already names `pmcluster.` is not
+  prefixed twice.
 
 ## v0.2.420 — the webhook secret opens in a dialog, not above the fold
 
