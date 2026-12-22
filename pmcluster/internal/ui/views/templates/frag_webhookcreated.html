@@ -1,0 +1,42 @@
+{{define "webhookcreated"}}
+{{/* A newly created webhook's shared secret — in a dialog, not as a panel at the
+     top of the page.
+
+     The create form sits at the bottom of a long page. Re-rendering the whole
+     view and putting the secret panel at the top left it above the fold of an
+     already-scrolled window: people closed the page or reloaded believing the
+     create had failed, and the daemon returns the secret exactly once. Rendered
+     into #modal-body it opens over the form, and the list behind is refreshed
+     out-of-band so the new row is there when the dialog closes. */}}
+{{if .ErrKey}}
+<h2>{{T "webhooks.add_title"}}</h2>
+{{template "banner" (dict "Tone" "bad" "Icon" "alert" "Title" (T .ErrKey))}}
+{{if .ErrRaw}}<details class="details"><summary>{{T "err.show_details"}}</summary><pre dir="ltr">{{.ErrRaw}}</pre></details>{{end}}
+<div class="form-actions">
+  <button type="button" class="btn" onclick="closeModal()">{{T "common.close"}}</button>
+</div>
+{{else}}
+<h2>{{TF "webhooks.secret_title" .SecretSource}}</h2>
+<p class="sub">{{T "webhooks.secret_body"}}</p>
+{{template "banner" (dict "Tone" "warn" "Icon" "alert" "Title" (T "webhooks.secret_pill"))}}
+<div class="field">
+  <label class="sr-only" for="wh-secret">{{TF "webhooks.secret_title" .SecretSource}}</label>
+  <div class="input-group">
+    <input id="wh-secret" class="finput mono iso" dir="ltr" readonly value="{{.Secret}}">
+    <button type="button" class="btn" data-copy="{{.Secret}}" onclick="copyVal(this)" data-tip="{{T "webhooks.secret_copy"}}">{{icon "copy"}}<span>{{T "webhooks.secret_copy"}}</span></button>
+  </div>
+</div>
+<div class="kv">
+  <div class="kv-row"><span class="k">{{T "webhooks.col_source"}}</span><span class="v mono">{{.SecretSource}}</span></div>
+  <div class="kv-row"><span class="k">{{T "webhooks.secret_endpoint"}}</span><span class="v">
+    {{if .SecretEndpt}}<span class="mono iso" dir="ltr">POST {{.SecretEndpt}}</span>
+    {{else}}<span class="muted">{{T "webhooks.secret_endpoint_unknown"}}</span>{{end}}
+  </span></div>
+</div>
+<p class="muted mt-16">{{T "webhooks.secret_usage"}}</p>
+<div class="form-actions">
+  <button type="button" class="btn btn-primary" onclick="closeModal()">{{T "common.close"}}</button>
+</div>
+{{end}}
+{{if .Secret}}<div hx-swap-oob="innerHTML:#view">{{template "webhooks" .Page}}</div>{{end}}
+{{end}}

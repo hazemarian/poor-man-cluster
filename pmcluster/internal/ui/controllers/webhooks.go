@@ -51,6 +51,14 @@ type webhookForm struct {
 	Description string
 }
 
+// webhookCreatedView is the modal fragment's data: the one-time secret (or the
+// creation error) for the dialog, plus a snapshot of the page with the new
+// source already in its list for the out-of-band swap behind it.
+type webhookCreatedView struct {
+	webhooksData
+	Page webhooksData
+}
+
 // webhookRow carries raw epoch int64 timestamps; the template renders them via
 // the {{ts}} helper. Endpoint is the absolute receiver URL when the console
 // knows its public domain, so the row can offer it for copying.
@@ -94,6 +102,17 @@ func (c Webhooks) Page(g *gin.Context) {
 }
 
 // Add creates a webhook source and surfaces the one-time shared secret.
+//
+// In the browser (htmx) the answer is the secret in a dialog, rendered into
+// #modal-body, plus an out-of-band refresh of the page behind it: the create
+// form sits at the bottom of a long page, and a secret placed at the top of a
+// re-rendered view was easy to scroll past — yet the daemon will not return it
+// again. A validation or daemon error opens the same dialog with the reason, so
+// the form on the page keeps what was typed. Without htmx (a direct POST) the
+// page renders as before, with the secret panel at the top. A successful create
+// leaves no page banner behind: the dialog is where the secret is handed over,
+// and a banner that outlived it would tell the operator to copy a secret that
+// is no longer on screen.
 func (c Webhooks) Add(g *gin.Context) {
 	ctx := g.Request.Context()
 	d := webhooksData{
@@ -122,8 +141,23 @@ func (c Webhooks) Add(g *gin.Context) {
 		}
 	}
 
-	c.load(g, &d)
-	c.Views.Fragment(g, "webhooks", d)
+	htmx := g.GetHeader("HX-Request") != ""
+	if !htmx {
+		c.load(g, &d)
+		c.Views.Fragment(g, "webhooks", d)
+		return
+	}
+
+	if d.Secret == "" {
+		c.Views.Fragment(g, "webhookcreated", webhookCreatedView{webhooksData: d})
+		return
+	}
+
+	page := d
+	page.Secret, page.SecretSource, page.SecretEndpt = "", "", ""
+	page.MsgKey, page.MsgArg = "", ""
+	c.load(g, &page)
+	c.Views.Fragment(g, "webhookcreated", webhookCreatedView{webhooksData: d, Page: page})
 }
 
 // Remove deletes a webhook source, revoking its shared secret immediately.

@@ -516,6 +516,87 @@ func TestAllControllers(t *testing.T) {
 	}
 }
 
+// hxPost sends a form POST as htmx would (HX-Request set) and returns the body.
+func hxPost(t *testing.T, app *App, path, body string, jar map[string]*http.Cookie) (*http.Response, string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, "http://x"+path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Origin", "http://x") // same-origin, as the browser sends
+	req.Header.Set("HX-Request", "true")
+	if ck, ok := jar[app.Auth.CookieName()]; ok {
+		req.AddCookie(ck)
+	}
+	rr := httptest.NewRecorder()
+	app.Handler().ServeHTTP(rr, req)
+	for _, c := range rr.Result().Cookies() {
+		jar[c.Name] = c
+	}
+	return rr.Result(), rr.Body.String()
+}
+
+// TestWebhookCreateOpensSecretInDialog pins where the one-time secret appears.
+// The create form sits at the bottom of the Webhooks page; swapping the whole
+// view with the secret in a panel at the top left it above the fold and people
+// lost the only copy. The htmx response must instead be a dialog fragment for
+// #modal-body, with the list behind refreshed out-of-band and no page banner
+// telling the operator to copy a secret that is only in the dialog.
+func TestWebhookCreateOpensSecretInDialog(t *testing.T) {
+	daemon := fakeDaemon(t)
+	defer daemon.Close()
+	app := newTestApp(t, daemon)
+	jar := map[string]*http.Cookie{}
+
+	doRequest(t, app, http.MethodPost, "/web/setup", "username=admin&password=supersecret&confirm=supersecret", jar)
+	doRequest(t, app, http.MethodPost, "/web/login", "username=admin&password=supersecret", jar)
+
+	resp, b := hxPost(t, app, "/web/webhooks", "source=github&description=bookfair ci", jar)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("HX POST /web/webhooks = %d, want 200", resp.StatusCode)
+	}
+	for _, want := range []string{
+		`id="wh-secret"`,
+		`the-one-time-secret-value`,
+		`data-copy="the-one-time-secret-value"`,
+		`Copy secret`,
+		`onclick="closeModal()"`,
+		`hx-swap-oob="innerHTML:#view"`,
+		`bookfair ci`, // the refreshed list carries the source's description
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("htmx webhook create missing %q; got: %s", want, b)
+		}
+	}
+	// The response is the dialog content, not the page: the page comes back
+	// only inside the out-of-band swap.
+	beforeOOB, _, ok := strings.Cut(b, `hx-swap-oob="innerHTML:#view"`)
+	if !ok {
+		t.Fatalf("htmx webhook create has no out-of-band view refresh; got: %s", b)
+	}
+	if strings.Contains(beforeOOB, `class="page-head"`) {
+		t.Errorf("the dialog fragment is a whole page; the secret would land at the top of the view again")
+	}
+	if !strings.Contains(b, `class="page-head"`) {
+		t.Errorf("the out-of-band refresh did not render the page")
+	}
+	// The page behind the dialog must not carry the success banner: once the
+	// dialog is closed it would tell the operator to copy a secret that is gone.
+	if strings.Contains(b, "Copy the shared secret now") {
+		t.Errorf("success banner outlives the dialog; got: %s", b)
+	}
+
+	// A validation error answers in the same dialog and does not touch the list.
+	resp, b = hxPost(t, app, "/web/webhooks", "source=", jar)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("HX POST /web/webhooks (empty source) = %d, want 200", resp.StatusCode)
+	}
+	if !strings.Contains(b, "A source name is required") {
+		t.Errorf("empty-source error missing from dialog; got: %s", b)
+	}
+	if strings.Contains(b, `hx-swap-oob`) {
+		t.Errorf("a failed create refreshed the page behind the dialog; got: %s", b)
+	}
+}
+
 // TestWebhooksAndAPIKeys drives the Webhooks and API Keys controllers: list,
 // create (surfacing the one-time secret/token), remove, and confirms the secret
 // is NOT present on a subsequent list.
