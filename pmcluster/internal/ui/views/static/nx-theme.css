@@ -43,6 +43,8 @@ html:root:root:root:root {
   --bg-lead: var(--nx-container);
   --fill: color-mix(in srgb, var(--nx-fg) 6%, transparent);
   --fill-2: color-mix(in srgb, var(--nx-fg) 11%, transparent);
+  /* Keyboard focus: tinted with the accent, so it cannot be mistaken for the neutral hover shade. */
+  --focus-fill: color-mix(in srgb, var(--accent) 34%, transparent);
   --bg-tertiary: color-mix(in srgb, var(--nx-fg) 6%, var(--nx-panel));
   --bg-hover: color-mix(in srgb, var(--nx-fg) 8%, var(--nx-panel));
   --container: var(--nx-container);
@@ -106,9 +108,10 @@ html:root:root h1 { font-size: 1.875rem; line-height: 1.15; letter-spacing: -.01
 html:root:root[dir="rtl"] :is(h1, h2, h3) { letter-spacing: 0; line-height: 1.4; }
 /* No outline rings anywhere: keyboard focus is a surface shade (rules below), never a hairline around the control. */
 html:root:root :focus-visible { outline: 0; }
-html:root:root :is(a, button, summary, [role="button"], [tabindex]):focus-visible:not(.btn-primary, .nav-item, .tabbar *) { background-color: var(--fill-2); }
-html:root:root .btn-primary:focus-visible { filter: brightness(1.1); }
-html:root:root .tabbar > a:focus-visible:not(.is-active) { background: var(--fill-2); }
+html:root:root :is(a, button, summary, [role="button"], [tabindex]):focus-visible:not(.btn-primary, .nav-item, .tabbar *) { background-color: var(--focus-fill); }
+html:root:root .btn-primary:focus-visible { background: color-mix(in srgb, var(--accent) 62%, var(--nx-fg)); }
+html:root:root .btn-danger:focus-visible { background: color-mix(in srgb, var(--nx-err) 36%, transparent); }
+html:root:root .tabbar > a:focus-visible:not(.is-active) { background: var(--focus-fill); }
 html:root:root { caret-color: var(--accent); accent-color: var(--accent); scrollbar-color: color-mix(in srgb, var(--nx-fg) 25%, transparent) transparent; scrollbar-width: thin; scrollbar-gutter: stable; }
 html:root:root ::selection { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--text-primary); }
 html:root:root ::placeholder { color: var(--nx-dim); opacity: 1; }
@@ -357,7 +360,7 @@ html:root:root .dd .dd-btn {
 html:root:root[dir="rtl"] .dd .dd-btn { padding: 0 14px 0 10px; }
 html:root:root .dd .dd-btn:hover { background: var(--fill-2); }
 html:root:root .dd.open .dd-btn { background: var(--fill-2); box-shadow: none; }
-html:root:root .dd .dd-btn:focus-visible { outline: 0; box-shadow: none; background: var(--fill-2); }
+html:root:root .dd .dd-btn:focus-visible { outline: 0; box-shadow: none; background: var(--focus-fill); }
 html:root:root .dd .dd-btn:disabled { opacity: .5; cursor: not-allowed; }
 .dd-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd.is-empty .dd-label { color: var(--nx-dim); }
@@ -487,7 +490,7 @@ html:root:root details.details > summary {
 }
 html:root:root[dir="rtl"] details.details > summary { padding: 0 10px 0 12px; }
 html:root:root details.details > summary:hover { background: var(--fill-2); color: var(--text-primary); }
-html:root:root details.details > summary:focus-visible { outline: 0; box-shadow: none; background: var(--fill-2); color: var(--text-primary); }
+html:root:root details.details > summary:focus-visible { outline: 0; box-shadow: none; background: var(--focus-fill); color: var(--text-primary); }
 html:root:root details.details > summary::before {
   content: ""; width: 7px; height: 7px; font-size: 0; border: solid currentColor; border-width: 0 2px 2px 0;
   transform: translateY(-1.5px) rotate(45deg); transition: transform var(--t-fast) ease;
@@ -548,6 +551,18 @@ html:root:root .panel-body > .banner { max-width: none; margin: 0 0 var(--s-4); 
 html:root:root .banner.info { background: var(--fill, color-mix(in srgb, var(--nx-fg) 6%, transparent)); }
 html:root:root .banner.info .ic, html:root:root .banner.info .b-title { color: var(--nx-dim); }
 html:root:root .banner:not(:has(.b-title)) { padding-block: 12px; }
+/* Folded notice: one line, with "Show details" at its end. The summary is positioned, not laid out, so opening it
+   does not move the button from under the pointer. */
+html:root:root .banner.is-folded { position: relative; padding-block: 13px; align-items: flex-start; }
+html:root:root .banner.is-folded > .ic:first-child { align-self: flex-start; width: 20px; height: 20px; margin-top: 1px; }
+html:root:root .banner.is-folded .b-title { padding-inline-end: 130px; }
+html:root:root .banner.is-folded details.details { margin: 0; }
+html:root:root .banner.is-folded details.details > summary { position: absolute; inset-block-start: 7px; inset-inline-end: 12px; margin: 0; }
+html:root:root .banner.is-folded details.details > :is(p, ul) { margin: 6px 0 0; }
+html:root:root .banner + .banner.is-folded { margin-top: 0; }
+html:root:root .b-links { list-style: none; padding: 0; }
+html:root:root .b-links li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+html:root:root .banner a:not(.btn) { color: var(--nx-fg); text-decoration: underline; text-underline-offset: 3px; }
 html:root:root .banner:not(:has(.b-title)) > .ic:first-child { width: 20px; height: 20px; }
 html:root:root .banner .b-body > p.b-solo { font-size: var(--fs-sm); }
 
@@ -604,7 +619,7 @@ html:root:root input[type=file]:hover::file-selector-button { background: color-
 html:root:root .workspace-links { gap: 4px; }
 html:root:root .workspace-link { border: 0; border-radius: var(--r-control); padding: 12px 14px; }
 html:root:root .workspace-link:first-child { border-top: 0; }
-html:root:root .workspace-link:hover, html:root:root .workspace-link:focus-visible { background: var(--fill-2); }
+html:root:root .workspace-link:hover { background: var(--fill-2); }
 html:root:root .workspace-link { transition: background-color .15s; }
 
 /* A hint inside an action row reads at the start, the buttons stay at the end. */
@@ -612,8 +627,8 @@ html:root:root .form-actions > :is(.hint, .muted, .sub) { order: -1; margin-inli
 html:root:root .form-actions { flex-wrap: wrap; row-gap: 10px; }
 
 /* Keyboard focus on list-like controls reads as the same soft fill as hover, not a ring. */
-html:root:root :is(.nav-item, .btn-ghost, .icon-btn, .tab, .seg a, .workspace-link, .preference-control, .menu-item):focus-visible { outline: 0; background: var(--fill-2); }
-html:root:root .nav-item.is-active:focus-visible { background: var(--accent-bg); }
+html:root:root :is(.nav-item, .btn-ghost, .icon-btn, .tab, .seg a, .workspace-link, .preference-control, .menu-item):focus-visible { outline: 0; background: var(--focus-fill); }
+html:root:root .nav-item.is-active:focus-visible { background: var(--focus-fill); }
 
 /* A pre inside a details block (error text) is left-aligned code even when the parent is centred. */
 html:root:root .code-wrap > pre { text-align: start; }
@@ -637,7 +652,6 @@ html:root:root .page-head .ph-text { flex: 1 1 280px; min-width: 0; }
 html:root:root .page-head .ph-actions { flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 html:root:root .page-head .ph-actions form { margin: 0; display: inline-flex; }
 html:root:root .stack-move { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-html:root:root .stack-move .input { width: 170px; min-height: 34px; height: 34px; }
 html:root:root .page-head h1 .mono { font-size: inherit; font-weight: inherit; }
 
 /* Revision history: aligned action slots, softer current row, hint set apart from the list. */
@@ -662,6 +676,9 @@ html:root:root .row-actions form { margin: 0; display: inline-flex; }
 html:root:root .row-actions .btn-sm:has(> .sr-only) { min-width: 36px; width: 36px; padding-inline: 0; }
 html:root:root .row-actions { gap: 6px; }
 html:root:root .table td .mono.trunc { max-width: 200px; }
+/* An image name or a task error is clipped (the full text is its title), so one long line cannot push the
+   row's own buttons past the edge of the table. */
+html:root:root .table td > .trunc:not(.mono) { max-width: 180px; }
 html:root:root .table :is(th, td) { padding-inline: 12px; }
 html:root:root .table :is(th, td):first-child { padding-inline-start: 24px; }
 html:root:root .table :is(th, td):last-child { padding-inline-end: 16px; }
@@ -1016,11 +1033,14 @@ html:root:root .card > .card-inner > .kv-row .v > code { flex: 1 1 auto; min-wid
 html:root:root .card > .card-inner > .kv-row .v > .btn { flex: none; }
 html:root:root .card > .card-inner > .sub { margin: 16px 4px 0; max-width: none; line-height: 1.55; font-size: 14px; color: var(--nx-dim); }
 html:root:root .card { margin-bottom: 24px; }
-/* Move: one joined control instead of a loose input among the buttons. */
-html:root:root .stack-move { gap: 0; background: var(--fill); border-radius: var(--r-control); padding: 0; }
-html:root:root .stack-move .input { width: 150px; background: transparent; border: 0; box-shadow: none; border-radius: var(--r-control) 0 0 var(--r-control); }
-html:root:root .stack-move .btn { border-radius: 0 var(--r-control) var(--r-control) 0; background: transparent; }
-html:root:root .stack-move .btn:hover { background: var(--fill-2); }
+/* Move and delete: what it does on one side, the control on the other. */
+html:root:root .manage-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; padding: 14px 0; }
+html:root:root .manage-row + .manage-row { border-top: 1px solid color-mix(in srgb, var(--nx-fg) 7%, transparent); }
+html:root:root .manage-row > div { flex: 1 1 320px; min-width: 0; }
+html:root:root .manage-row .sub { margin: 2px 0 0; max-width: none; }
+html:root:root .manage-row form { margin: 0; flex: none; max-width: 100%; }
+html:root:root .stack-move { gap: 8px; }
+html:root:root .stack-move :is(.input, .selectbox, .dd) { width: 200px; min-width: 0; }
 /* Revision rows: fixed action slots so dates and icons line up whether or not a row can roll back. */
 html:root:root .rev-actions { display: grid; grid-template-columns: 44px 44px; min-width: 0; justify-content: end; }
 html:root:root .rev-actions > * { grid-row: 1; }
@@ -1111,7 +1131,7 @@ html:root:root :is(#main-content, .modal, .cmdk-panel, [tabindex="-1"]):focus,
 html:root:root :is(#main-content, .modal, .cmdk-panel, [tabindex="-1"]):focus-visible { outline: 0; }
 
 /* Focus on the jump-to trigger is a fill, not a ring. */
-html:root:root :is(.cmdk-trigger):focus-visible { outline: 0; box-shadow: none; background: var(--fill-2); color: var(--text-primary); }
+html:root:root :is(.cmdk-trigger):focus-visible { outline: 0; box-shadow: none; background: var(--focus-fill); color: var(--text-primary); }
 
 /* ============ QA pass: tablet header, narrow tab bar, touch targets ============ */
 /* Header: on narrower widths the right cluster keeps its size and the middle gives way,
@@ -2129,3 +2149,34 @@ html:root:root .skel-qa-link .skel-qa-text .skel-line { height: 11px; }
   html:root:root .page-skel.is-shaped .page-head.single .ph-actions > .skel-line { width: 104px; }
   html:root:root .skel-bar .skel-line.field { flex: 1; }
 }
+
+/* A tile whose value is an identifier (URL, image, mode): sized as text, so a long one wraps like text instead of
+   sitting in a line made for a 28px number. */
+html:root:root #view :is(.stats, #view > *) > .stat.stat.stat .stat-v:is(:not(.stat-text), #view *):has(> .mono) { font-size: 15px; line-height: 1.45; letter-spacing: 0; overflow-wrap: anywhere; }
+html:root:root #view :is(.stats, #view > *) > .stat.stat.stat .stat-v > .mono { font-size: 14px; white-space: normal; }
+/* A failed task's reason belongs to the row above it: no rule between the two, no extra click. */
+html:root:root .table tr:has(+ .row-note) > td { border-bottom: 0; padding-bottom: 2px; }
+html:root:root .table .row-note > td { padding-top: 0; }
+html:root:root .row-note p, html:root:root .task-err { margin: 0; color: var(--red); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  /* Seven tiles: rows of four and three, both filling the width, instead of five and a gap. */
+  html:root:root #view :is(.stats.obs-kpis, #view > .none).obs-kpis.obs-kpis { display: flex; flex-wrap: wrap; }
+  html:root:root #view :is(.stats.obs-kpis, #view > .none).obs-kpis.obs-kpis > .stat { flex: 1 1 230px; }
+  /* Four nodes: two and two, not three and one. */
+  html:root:root .obs-nodes:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  /* Two tiles per row: an odd one at the end takes the whole row. */
+  html:root:root #view :is(.stats, #view > *):not(.overview-stats) > .stat.stat.stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* A title with a badge and a button: the button goes to the next line instead of past the card's edge. */
+  html:root:root .panel > .panel-head:has(.btn, .pill.warn) { flex-wrap: wrap; }
+  html:root:root .panel > .panel-head > * { max-width: 100%; }
+  html:root:root .banner.is-folded { min-height: 58px; align-items: center; }
+  html:root:root .banner.is-folded:has(details[open]) { align-items: flex-start; }
+}
+html:root:root .role-about { margin: 4px 0 10px; }
+html:root:root .role-perms { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
+html:root:root .badge-rows .kv-row .v { display: flex; align-items: center; gap: 8px; min-width: 0; }
+html:root:root .badge-rows .kv-row .v > code { flex: 1 1 auto; min-width: 0; }
+html:root:root .badge-rows .kv-row:last-child { border-bottom: 0; }
+@media (min-width: 768px) { html:root:root .obs-bar > :is(.obs-filters, form, .dd) { margin-block: 0; align-self: center; } }

@@ -183,7 +183,7 @@ func init() {
 
 		// swarm / cluster vocabulary
 		"cluster.state":              "حالة العنقود",
-		"cluster.quorum_small_title": "{0} مديراً: هذا العنقود لا يتحمل فقدان عقدة",
+		"cluster.quorum_small_title": "المدراء: {0}. لا يتحمل هذا العنقود فقدان أحدهم",
 		"cluster.quorum_small_body":  "النصاب يحتاج أكثر من نصف المدراء. بهذا العدد يعطّل فقدان عقدة واحدة لوحة التحكم بالكامل — مع النشر والنسخ الاحتياطي. ثلاثة مدراء هو أصغر عدد آمن.",
 		"cluster.quorum":             "النصاب {0}/{1}",
 		"cluster.nodes":              "العقد",
@@ -195,6 +195,7 @@ func init() {
 		"cluster.engine":             "المحرّك",
 		"cluster.daemon":             "الخادم",
 		"cluster.docker":             "محرّك الحاويات",
+		"cluster.capacity_all":       "في كل العقد",
 		"cluster.capacity":           "السعة",
 		"cluster.unreachable_hint":   "حالة العنقود غير متاحة لأن محرّك الحاويات لم يستجب.",
 		"cluster.unknown_hint":       "هذه القيمة غير معروفة بعد، وليست صفرًا.",

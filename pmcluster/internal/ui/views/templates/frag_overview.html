@@ -22,25 +22,38 @@
 {{template "errbanner" (dict "Key" .ErrKey "Raw" .ErrRaw "Retry" "/web/overview")}}
 {{end}}
 
-{{if and .ApplyKnown .Apply.HasWarnings}}
-{{template "banner" (dict "Tone" "warn" "Icon" "alert" "Title" (TF "overview.apply_warnings_title" (len .Apply.Warnings)) "Body" (T "overview.apply_warnings_body") "Extra" (partial "overview_apply_list" .) "Muted" (TF "overview.apply_warnings_when" .Apply.AtText .Apply.Source))}}
+{{/* What is broken right now comes first: an app that is down matters more than any advice
+     about the platform. Silent when the service list could not be read, because an unread list
+     is not the same as a healthy one. */}}
+{{if .Failing}}
+{{template "banner" (dict "Tone" "bad" "Icon" "alert" "Title" (TF "overview.failing_title" (len .Failing)) "Extra" (partial "overview_failing_list" .))}}
 {{end}}
 
 {{/* What `pmcluster doctor` found wrong, on the page an operator actually opens. The
      version-skew banner below was the only health signal the console had; the rest — a storage
      node with no backup agent, data no backup covers — lived only in the CLI. */}}
+{{/* Advice, as opposed to something broken, is one line that opens: the title says what it is, and
+     the explanation does not push the cluster itself off the first screen. */}}
 {{if .Health}}
-{{template "banner" (dict "Tone" .HealthTone "Icon" "alert" "Title" (TF "overview.health_title" (len .Health)) "Body" (T "overview.health_body") "Extra" (partial "overview_health_list" .))}}
+{{if eq .HealthTone "bad"}}
+{{template "banner" (dict "Tone" "bad" "Icon" "alert" "Title" (TF "overview.health_title" (len .Health)) "Body" (T "overview.health_body") "Extra" (partial "overview_health_list" .))}}
+{{else}}
+{{template "banner" (dict "Tone" .HealthTone "Class" "is-folded" "Icon" "alert" "Title" (TF "overview.health_title" (len .Health)) "Extra" (partial "overview_health_fold" .))}}
+{{end}}
 {{end}}
 {{if .Skew}}
-{{template "banner" (dict "Tone" "warn" "Icon" "alert" "Title" (TF "overview.version_skew_title" (len .Skew)) "Body" (T "overview.version_skew_body") "Extra" (partial "overview_skew_list" .))}}
+{{template "banner" (dict "Tone" "warn" "Class" "is-folded" "Icon" "alert" "Title" (TF "overview.version_skew_title" (len .Skew)) "Extra" (partial "overview_skew_list" .))}}
+{{end}}
+
+{{if and .ApplyKnown .Apply.HasWarnings}}
+{{template "banner" (dict "Tone" "warn" "Class" "is-folded" "Icon" "alert" "Title" (TF "overview.apply_warnings_title" (len .Apply.Warnings)) "Extra" (partial "overview_apply_list" .))}}
 {{end}}
 
 {{/* Quorum is arithmetic, not policy: at one or two managers a single failure
      leaves a cluster that can read nothing and commit nothing, and the console
      will be gone with it. Say so while the console still works. */}}
 {{if and .InfoKnown .Info.ControlAvailable (lt .Info.SwarmManagers 3)}}
-{{template "banner" (dict "Tone" "warn" "Icon" "alert" "Title" (TF "cluster.quorum_small_title" .Info.SwarmManagers) "Body" (T "cluster.quorum_small_body"))}}
+{{template "banner" (dict "Tone" "warn" "Class" "is-folded" "Icon" "alert" "Title" (TF "cluster.quorum_small_title" .Info.SwarmManagers) "Extra" (partial "overview_quorum_why" .))}}
 {{end}}
 
 {{/* No swarm on this host is a normal state, not an error — but it is also not
@@ -53,8 +66,8 @@
   {{template "stat" (dict "Class" (partial "overview_cls" .) "Icon" "overview" "Label" (T "cluster.state") "Value" (partial "overview_value" .) "Foot" (T "cluster.state_foot"))}}
   {{template "stat" (dict "Class" (partial "overview_cls2" .) "Icon" "server" "Label" (T "cluster.nodes") "Value" (partial "overview_value2" .) "Foot" (T "cluster.nodes_foot"))}}
   {{template "stat" (dict "Class" (partial "overview_cls3" .) "Icon" "services" "Label" (T "cluster.managers") "Value" (partial "overview_value3" .) "Foot" (T "cluster.managers_foot"))}}
-  {{template "stat" (dict "Class" (partial "overview_cls4" .) "Icon" "cpu" "Label" (T "cluster.cpus") "Value" (partial "overview_value4" .) "Foot" (T "cluster.host_cores"))}}
-  {{template "stat" (dict "Class" (partial "overview_cls5" .) "Icon" "db" "Label" (T "cluster.memory") "Value" (partial "overview_value5" .) "Foot" (T "cluster.memory_foot"))}}
+  {{template "stat" (dict "Class" (partial "overview_cls4" .) "Icon" "cpu" "Label" (T "cluster.cpus") "Value" (partial "overview_value4" .) "Foot" (partial "overview_capacity_foot" .))}}
+  {{template "stat" (dict "Class" (partial "overview_cls5" .) "Icon" "db" "Label" (T "cluster.memory") "Value" (partial "overview_value5" .) "Foot" (partial "overview_capacity_foot" .))}}
 </div>
 
 <div class="panel">
@@ -117,14 +130,14 @@
               <div class="row-actions">
                 <button type="button" class="icon-btn" data-copy="{{.Hostname}}" onclick="copyVal(this)" data-tip="{{T "common.copy_hostname"}}" aria-label="{{T "common.copy_hostname"}}">{{icon "copy"}}</button>
                 {{if .Storage}}
-                <button type="button" class="icon-btn" hx-delete="/web/nodes/{{.Hostname}}/storage" hx-target="#view" hx-confirm="{{T "nodes.demote_confirm"}}" data-tip="{{T "nodes.demote_storage"}}" aria-label="{{T "nodes.demote_storage"}}">{{icon "shield"}}</button>
+                <button type="button" class="icon-btn" hx-delete="/web/nodes/{{.Hostname}}/storage" hx-target="#view" hx-confirm="{{TF "nodes.demote_confirm" .Hostname}}" data-tip="{{T "nodes.demote_storage"}}" aria-label="{{T "nodes.demote_storage"}}">{{icon "shield"}}</button>
                 {{else if eq .Role "manager"}}
                 {{/* storage nodes must be managers: a worker gets no button, only the reason */}}
-                <button type="button" class="icon-btn" hx-post="/web/nodes/{{.Hostname}}/storage" hx-target="#view" hx-confirm="{{T "nodes.promote_confirm"}}" data-tip="{{T "nodes.promote_storage"}}" aria-label="{{T "nodes.promote_storage"}}" hx-disabled-elt="this">{{icon "shield"}}</button>
+                <button type="button" class="icon-btn" hx-post="/web/nodes/{{.Hostname}}/storage" hx-target="#view" hx-confirm="{{TF "nodes.promote_confirm" .Hostname}}" data-tip="{{T "nodes.promote_storage"}}" aria-label="{{T "nodes.promote_storage"}}" hx-disabled-elt="this">{{icon "shield"}}</button>
                 {{/* Adoption is a different promise: it copies data and the node is
                      DRAINED while it does. Its own control, its own confirm, so nobody
                      triggers a data migration by clicking "storage". */}}
-                <button type="button" class="icon-btn" hx-post="/web/nodes/{{.Hostname}}/adopt" hx-target="#view" hx-confirm="{{T "nodes.adopt_confirm"}}" data-tip="{{T "nodes.adopt_tip"}}" aria-label="{{T "nodes.adopt_storage"}}" hx-disabled-elt="this">{{icon "move"}}</button>
+                <button type="button" class="icon-btn" hx-post="/web/nodes/{{.Hostname}}/adopt" hx-target="#view" hx-confirm="{{TF "nodes.adopt_confirm" .Hostname}}" data-tip="{{T "nodes.adopt_tip"}}" aria-label="{{T "nodes.adopt_storage"}}" hx-disabled-elt="this">{{icon "move"}}</button>
                 {{else}}
                 {{/* A disabled control fires no hover events, so the tooltip and the
                      focus stop live on the wrapper. The glyph is the whole control:
@@ -152,10 +165,10 @@
         <div class="node-card-actions row-actions">
             <button type="button" class="btn btn-ghost btn-sm" data-copy="{{.Hostname}}" onclick="copyVal(this)" data-tip="{{T "common.copy"}}">{{icon "copy"}}<span>{{T "common.copy"}}</span></button>
             {{if .Storage}}
-            <button type="button" class="btn btn-ghost btn-sm" hx-delete="/web/nodes/{{.Hostname}}/storage" hx-target="#view" hx-confirm="{{T "nodes.demote_confirm"}}" data-tip="{{T "nodes.demote_storage"}}">{{icon "shield"}}<span>{{T "nodes.demote_storage"}}</span></button>
+            <button type="button" class="btn btn-ghost btn-sm" hx-delete="/web/nodes/{{.Hostname}}/storage" hx-target="#view" hx-confirm="{{TF "nodes.demote_confirm" .Hostname}}" data-tip="{{T "nodes.demote_storage"}}">{{icon "shield"}}<span>{{T "nodes.demote_storage"}}</span></button>
             {{else if eq .Role "manager"}}
-            <button type="button" class="btn btn-ghost btn-sm" hx-post="/web/nodes/{{.Hostname}}/storage" hx-target="#view" hx-confirm="{{T "nodes.promote_confirm"}}" hx-disabled-elt="this" data-tip="{{T "nodes.promote_storage"}}">{{icon "shield"}}<span>{{T "nodes.promote_storage"}}</span></button>
-            <button type="button" class="btn btn-ghost btn-sm" hx-post="/web/nodes/{{.Hostname}}/adopt" hx-target="#view" hx-confirm="{{T "nodes.adopt_confirm"}}" hx-disabled-elt="this" data-tip="{{T "nodes.adopt_tip"}}">{{icon "move"}}<span>{{T "nodes.adopt_storage"}}</span></button>
+            <button type="button" class="btn btn-ghost btn-sm" hx-post="/web/nodes/{{.Hostname}}/storage" hx-target="#view" hx-confirm="{{TF "nodes.promote_confirm" .Hostname}}" hx-disabled-elt="this" data-tip="{{T "nodes.promote_storage"}}">{{icon "shield"}}<span>{{T "nodes.promote_storage"}}</span></button>
+            <button type="button" class="btn btn-ghost btn-sm" hx-post="/web/nodes/{{.Hostname}}/adopt" hx-target="#view" hx-confirm="{{TF "nodes.adopt_confirm" .Hostname}}" hx-disabled-elt="this" data-tip="{{T "nodes.adopt_tip"}}">{{icon "move"}}<span>{{T "nodes.adopt_storage"}}</span></button>
             {{else}}
             {{/* Same reason as the table: the glyph carries it, the wrapper is focusable. */}}
             <span class="needs-manager" data-tip="{{T "nodes.storage_needs_manager"}}" aria-label="{{T "nodes.storage_needs_manager"}}" role="button" aria-disabled="true" tabindex="0">{{icon "lock"}}</span>
@@ -187,7 +200,7 @@
           <tr>
             <th>{{T "common.node"}}</th>
             <th class="num">{{T "nodestat.load"}}</th>
-            <th>{{T "nodestat.memory"}}</th>
+            <th class="num">{{T "nodestat.memory"}}</th>
             <th>{{T "nodestat.top_rss"}}</th>
             <th>{{T "nodestat.top_cpu"}}</th>
             <th class="num">{{T "nodestat.sample_age"}}</th>
@@ -297,14 +310,21 @@
 </section>
 {{end}}
 
-{{define "overview_apply_list"}}<ul class="b-list">{{range .Apply.Warnings}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{define "overview_failing_list"}}<ul class="b-list b-links">{{range .FailingShown}}<li>{{if .Routable}}<a class="mono iso" dir="ltr" href="/web/stacks/{{.Stack}}" hx-get="/web/stacks/{{.Stack}}" hx-target="#view" hx-push-url="true">{{.Name}}</a>{{else}}<span class="mono iso" dir="ltr">{{.Name}}</span>{{end}} <span>{{if .PausedUpdate}}{{T "st.update_paused"}}{{else}}{{T "st.degraded"}}{{end}} <bdi dir="ltr">{{N .Replicas}}/{{N .Desired}}</bdi></span></li>{{end}}</ul>
+{{if .FailingMore}}<p><a href="/web/services" hx-get="/web/services" hx-target="#view" hx-push-url="true">{{TF "overview.failing_more" .FailingMore}}</a></p>{{end}}{{end}}
+
+{{define "overview_apply_list"}}<details class="details"><summary>{{T "err.show_details"}}</summary><p>{{T "overview.apply_warnings_body"}}</p><ul class="b-list">{{range .Apply.Warnings}}<li>{{.}}</li>{{end}}</ul><p class="muted">{{TF "overview.apply_warnings_when" .Apply.AtText .Apply.Source}}</p></details>{{end}}
+
+{{define "overview_quorum_why"}}<details class="details"><summary>{{T "err.show_details"}}</summary><p>{{T "cluster.quorum_small_body"}}</p></details>{{end}}
 
 {{define "overview_health_list"}}{{template "health_list" .}}{{end}}
 
 {{/* health_list is shared with the backups screen: the same checks, quoted the same way. */}}
 {{define "health_list"}}<ul class="b-list">{{range .Health}}<li><strong>{{.Name}}</strong> — {{.Detail}}</li>{{end}}</ul>{{end}}
 
-{{define "overview_skew_list"}}<ul class="b-list">{{range .Skew}}<li>{{.Hostname}} — {{.Version}}</li>{{end}}</ul>{{end}}
+{{define "overview_health_fold"}}<details class="details"><summary>{{T "err.show_details"}}</summary><p>{{T "overview.health_body"}}</p>{{template "health_list" .}}</details>{{end}}
+
+{{define "overview_skew_list"}}<details class="details"><summary>{{T "err.show_details"}}</summary><p>{{T "overview.version_skew_body"}}</p><ul class="b-list">{{range .Skew}}<li>{{.Hostname}} — {{.Version}}</li>{{end}}</ul></details>{{end}}
 
 {{define "overview_server_pills"}}{{if .NodesKnown}}
         <span class="pill plain">{{P (len .Nodes) "plural.nodes"}}</span>
@@ -335,10 +355,12 @@
 
 {{define "overview_value3"}}{{if and .InfoKnown .Info.ControlAvailable}}{{N .Info.SwarmManagers}}{{else}}{{T "common.unavailable"}}{{end}}{{end}}
 
-{{define "overview_cls4"}}{{if not .InfoKnown}} is-unknown{{end}}{{end}}
+{{define "overview_cls4"}}{{if not (or .InfoKnown .CapacityKnown)}} is-unknown{{end}}{{end}}
 
-{{define "overview_value4"}}{{if .InfoKnown}}{{N .Info.CPUs}}{{else}}{{T "common.unavailable"}}{{end}}{{end}}
+{{define "overview_capacity_foot"}}{{if .CapacityKnown}}{{T "cluster.capacity_all"}}{{else}}{{T "cluster.host_cores"}}{{end}}{{end}}
 
-{{define "overview_cls5"}}{{if not .InfoKnown}} is-unknown{{end}}{{end}}
+{{define "overview_value4"}}{{if .CapacityKnown}}{{N .TotalCores}}{{else if .InfoKnown}}{{N .Info.CPUs}}{{else}}{{T "common.unavailable"}}{{end}}{{end}}
 
-{{define "overview_value5"}}{{if .InfoKnown}}{{tb .Info.MemoryBytes}}{{else}}{{T "common.unavailable"}}{{end}}{{end}}
+{{define "overview_cls5"}}{{if not (or .InfoKnown .CapacityKnown)}} is-unknown{{end}}{{end}}
+
+{{define "overview_value5"}}{{if .CapacityKnown}}{{tb .TotalMemBytes}}{{else if .InfoKnown}}{{tb .Info.MemoryBytes}}{{else}}{{T "common.unavailable"}}{{end}}{{end}}

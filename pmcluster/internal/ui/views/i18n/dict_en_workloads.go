@@ -96,6 +96,12 @@ func init() {
 		"stack.err_move_target":  "Choose a destination node for the move.",
 		"err.stack_move":         "The stack could not be moved.",
 		"stack.action_move":      "Move",
+		"stack.manage_title":     "Move or Delete",
+		"stack.move_title":       "Move to another node",
+		"stack.move_hint":        "For stacks that keep data on a node. The volumes are backed up and restored on the new one.",
+		"stack.move_target":      "Choose a node",
+		"stack.delete_title":     "Delete this stack",
+		"stack.delete_hint":      "Its services and revisions are removed. This cannot be undone.",
 		"stack.move_confirm":     "Move this stack? Its volumes are backed up, restored on the target node, and a new placement revision is recorded.",
 
 		// ---- storage failover banner ----------------------------------------

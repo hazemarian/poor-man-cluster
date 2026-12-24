@@ -307,9 +307,12 @@ the console; they are the live cluster state.
 ## Installable PWA
 
 The console is installable from Chrome, Edge and Safari. The manifest is served
-at `/web/manifest.webmanifest` and the worker at `/web/sw.js`; both are public
-(they are fetched before sign-in), both carry an `ETag` and revalidate, and the
-worker is allowed to control `/web/` only. The reverse proxy and the daemon API
+at `/web/manifest.webmanifest` and the worker at `/web/sw.js`. The console itself
+asks for no login on them, but on a cluster they sit behind the same SSO or
+basic-auth gate as every other `/web/` path. That is why the manifest link carries
+`crossorigin="use-credentials"`: browsers fetch a manifest without cookies by
+default, and the gate would answer with its sign-in redirect. Both files carry an
+`ETag` and revalidate, and the worker is allowed to control `/web/` only. The reverse proxy and the daemon API
 are outside its scope.
 
 What the worker caches is deliberately narrow:

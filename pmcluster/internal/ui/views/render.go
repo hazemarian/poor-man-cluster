@@ -115,6 +115,7 @@ func NewRenderer() (*Renderer, error) {
 	// executing.
 	t, err := template.New("ui").Funcs(template.FuncMap{
 		"ts":      formatTime,
+		"tsAPI":   formatAPITime,
 		"tsRange": formatRange,
 		"tb":      toBytes,
 		"sp":      statusPill,
@@ -188,9 +189,13 @@ func (r *Renderer) withRequest(c *gin.Context) *template.Template {
 			}
 			return template.HTML(b.String()), nil
 		},
-		"T":  l.T,
-		"TN": l.TN,
-		"TF": l.TF,
+		// A date and an hour are two number runs, so a right-to-left paragraph shows
+		// the hour first ("16:35 2026-12-24"). The isolate keeps the reading order.
+		"ts":    func(epoch any) string { return bidiTime(l, formatTime(epoch)) },
+		"tsAPI": func(s string) string { return bidiTime(l, formatAPITime(s)) },
+		"T":     l.T,
+		"TN":    l.TN,
+		"TF":    l.TF,
 		// Templated call sites pass int, int64 or float64; coerce so a data
 		// source never decides whether a page renders.
 		"P": func(count any, key string, dualCase ...i18n.Case) string {
@@ -310,6 +315,23 @@ func formatTime(epoch any) string {
 		return "—"
 	}
 	return time.Unix(sec, 0).Format("2006-01-02 15:04")
+}
+
+// formatAPITime renders an RFC 3339 string from the daemon the way formatTime
+// renders an epoch. Text that is not a timestamp is returned as it came.
+func formatAPITime(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return formatTime(t.Unix())
+}
+
+func bidiTime(l *i18n.Localizer, s string) string {
+	if l.IsRTL() {
+		return isolate(s)
+	}
+	return s
 }
 
 // isolate wraps a value that mixes digits with Latin letters ("7.7 GiB") in First
