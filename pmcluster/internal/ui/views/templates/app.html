@@ -29,20 +29,16 @@
 </div>
 {{end}}
 
-{{/* The navigation skeleton: a shaped stand-in (title, four stats, a list panel) shown after a short delay while the next page loads. */}}
+{{/* The fallback navigation skeleton for a route with no shape of its own: a
+     title and a list panel. No KPI tiles — most unmapped routes are detail and
+     form pages, and four fake numbers made those pages look like dashboards. */}}
 {{define "viewskeleton"}}
 <div class="page-skel is-nav" aria-hidden="true">
   <div class="page-head"><div class="ph-text skel"><span class="skel-line title"></span><span class="skel-line short"></span></div></div>
-  <div class="stats">
-    <div class="stat"><span class="skel-line short"></span><span class="skel-line tall"></span></div>
-    <div class="stat"><span class="skel-line short"></span><span class="skel-line tall"></span></div>
-    <div class="stat"><span class="skel-line short"></span><span class="skel-line tall"></span></div>
-    <div class="stat"><span class="skel-line short"></span><span class="skel-line tall"></span></div>
-  </div>
   <div class="panel">
     <div class="panel-head"><span class="skel-line head"></span></div>
     <div class="panel-body skel skel-rows">
-      <span class="skel-line row"></span><span class="skel-line row w80"></span><span class="skel-line row"></span><span class="skel-line row w65"></span><span class="skel-line row w80"></span>
+      <span class="skel-line row"></span><span class="skel-line row w80"></span><span class="skel-line row"></span>
     </div>
   </div>
 </div>
@@ -56,6 +52,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" href="{{static "favicon.svg"}}" type="image/svg+xml">
+  <link rel="manifest" href="/web/manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="apple-touch-icon" href="{{static "icons/apple-touch-icon.png"}}">
+  <meta name="theme-color" content="#ece8dd" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101514" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="pmcluster">
   <title>{{T .Crumb}} · {{T "app.title"}}</title>
   <script>
     // Theme + brand palette are applied before first paint so a light-theme
@@ -87,12 +91,14 @@
   <script src="{{static "preferences.js"}}" defer></script>
   <script src="{{static "settings-dirty.js"}}" defer></script>
   <script src="{{static "nx-ui.js"}}" defer></script>
+  <script src="{{static "pwa.js"}}" defer></script>
 </head>
 <body
   data-t-copied="{{T "common.copied"}}"
   data-t-copy="{{T "common.copy"}}"
   data-t-copyfail="{{T "err.copy_failed"}}"
-  data-t-loading="{{T "common.loading"}}">
+  data-t-loading="{{T "common.loading"}}"
+  data-t-offline="{{T "common.offline"}}">
 {{template "icons" .}}
 <a class="skip-link" href="#main-content">{{T "nav.skip_content"}}</a>
 
@@ -219,7 +225,7 @@
   <div class="panel">
     <div class="panel-head"><span class="skel-line head"></span></div>
     <div class="panel-body skel skel-rows">
-      <span class="skel-line row"></span><span class="skel-line row w80"></span><span class="skel-line row"></span><span class="skel-line row w65"></span><span class="skel-line row w80"></span>
+      <span class="skel-line row"></span><span class="skel-line row w80"></span><span class="skel-line row"></span>
     </div>
   </div>
 </div></template>
@@ -251,7 +257,8 @@
 <script>
   var T = {
     copied: document.body.dataset.tCopied,
-    copyFailed: document.body.dataset.tCopyfail
+    copyFailed: document.body.dataset.tCopyfail,
+    offline: document.body.dataset.tOffline
   };
 
   function flash(msg, kind) {
@@ -263,6 +270,15 @@
     setTimeout(function () { el.classList.add('is-out'); }, 2300);
     setTimeout(function () { el.remove(); }, 2600);
   }
+
+  /* An installed console is offline before a navigation fails: htmx raises
+     sendError and the skeleton is restored, which looks like a dead click.
+     Say why, but only when the browser agrees it has no connection — a 502
+     from a reachable edge must not be misreported as "offline". */
+  window.addEventListener('offline', function () { flash(T.offline, 'err'); });
+  document.addEventListener('htmx:sendError', function () {
+    if (!navigator.onLine) flash(T.offline, 'err');
+  });
 
   function copyVal(btn) {
     var v = btn.getAttribute('data-copy');
@@ -480,8 +496,14 @@
       box.style.setProperty('--cmdk-vh', Math.round(h) + 'px'); box.style.setProperty('--cmdk-top', Math.round(top) + 'px');
     }
     if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
-    function open() { collect(); sel = touch ? -1 : 0; q.value = ''; render(); fit(); prev = document.activeElement; box.hidden = false; q.focus(); }
-    function close() { box.hidden = true; if (prev && prev.focus) prev.focus(); }
+    function open() { collect(); sel = touch ? -1 : 0; q.value = ''; render(); fit(); prev = document.activeElement; document.documentElement.classList.add('cmdk-locked'); box.hidden = false; q.focus(); }
+    function close() {
+      box.hidden = true;
+      document.documentElement.classList.remove('cmdk-locked');
+      // Returning focus must not scroll the page back to the trigger (the topbar
+      // sits at the document top); the operator keeps the place they opened from.
+      if (prev && prev.focus) { try { prev.focus({ preventScroll: true }); } catch (e) { prev.focus(); } }
+    }
     box.addEventListener('click', function (e) { if (e.target.closest('[data-cmdk-close]')) close(); });
     q.addEventListener('input', function () { sel = (q.value.trim() || !touch) ? 0 : -1; render(); });
     q.addEventListener('keydown', function (e) {
@@ -594,42 +616,80 @@
   var skel = { timer: null, prev: null, on: false, path: '' };
   /* Each destination gets a skeleton shaped like the page it stands in for: the same header actions, tiles, tabs,
      toolbar and panels, so the page does not change shape when the real content lands. Spec tokens:
-     a1/a2 header actions, hero, sN tiles, tabs, bar, panels p:rows, t:rows (table), f (form). */
+     aN header actions, hero, sN tiles, tabsNr (N tabs + range picker), bar, panels pN:rows (max 3), tN:table (max 3),
+     kN:key/value rows (max 3), f (form), fl (form with a long body), g2 (two panels side by side), qa (quick access). */
   var SKEL = {
-    '/web/overview': 'a2 hero s4 p3 p3', '/web/stacks': 'a2 s4 bar t6', '/web/services': 'a2 s4 t6',
-    '/web/observability': 'a1 tabs4 s4 p4', '/web/platform': 'a1 s2 p4', '/web/usage': 'a1 s3 p4 p4',
-    '/web/inventory': 'a1 tabs2 bar p2 p2', '/web/deploy': 'a2 s4 f p3', '/web/webhooks': 'a2 s4 p3 p3',
-    '/web/runners': 'a2 t4 t4', '/web/ci': 'a1 s4 t6', '/web/tls': 'a2 s4 p3 p3', '/web/backups': 'a2 s5 p3 p3',
-    '/web/users': 'a1 p4', '/web/apikeys': 'a1 f t3', '/web/settings': 'a1 p3 p3 p3'
+    '/web/overview': 'a2 hero s4 t2 t2 qa', '/web/stacks': 'a2 s4 bar t3', '/web/services': 'a2 s4 t3 t2',
+    '/web/observability': 'a1 tabs4r s5 g2 p2 p2', '/web/platform': 'a1 s2 t1', '/web/usage': 'a1 s3 t2 t2',
+    '/web/inventory': 'a1 tabs2 bar t2 t2', '/web/deploy': 'a2 s4 fl p2 p3 t3', '/web/webhooks': 'a2 s4 t2 f p3',
+    '/web/runners': 'a2 t3 t3', '/web/ci': 'a1 s4 t3', '/web/tls': 'a2 s4 t2 p2', '/web/backups': 'a3 s5 t3 t2',
+    '/web/users': 'a2 t1', '/web/apikeys': 'a1 f t2', '/web/settings': 'a1 f f',
+    '/web/roles': 'a2 t3', '/web/settings/cluster': 'a1 f f f'
   };
   function sk(cls) { var e = document.createElement('span'); e.className = 'skel-line ' + cls; return e; }
   function skDiv(cls, kids) { var e = document.createElement('div'); e.className = cls; (kids || []).forEach(function (k) { e.appendChild(k); }); return e; }
+  function skelPanel(inner, head) { return skDiv('panel', [skDiv('panel-head', [head || sk('head')]), inner]); }
+  function skelRows(n) { var r = []; for (var i = 0; i < Math.min(n || 3, 3); i++) r.push(sk('row' + (i % 3 === 1 ? ' w80' : i % 3 === 2 ? ' w65' : ''))); return skDiv('panel-body skel skel-rows', r); }
+  function skelTable(n) {
+    var cells = ['', 'dim', '', 'wide'];
+    function line() { var s = skDiv('skel-trow', []); cells.forEach(function (c) { s.appendChild(sk(('cell ' + c).trim())); }); return s; }
+    var head = skDiv('skel-thead', []); cells.forEach(function (c) { head.appendChild(sk(('cell ' + c + ' dim').trim())); });
+    var wrap = skDiv('skel-table', [head]);
+    for (var i = 0; i < Math.min(n || 3, 3); i++) wrap.appendChild(line());
+    return skDiv('panel', [skDiv('panel-head', [sk('head')]), skDiv('panel-body tight', [wrap])]);
+  }
+  function skelKV(n) {
+    var rows = [];
+    for (var i = 0; i < Math.min(n || 3, 3); i++) rows.push(skDiv('skel-kvrow', [sk('cell lead'), sk('cell value')]));
+    return skelPanel(skDiv('panel-body tight skel-kv', rows));
+  }
+  function skelForm(long) {
+    var fields = [sk('label'), sk('input'), sk('label'), sk('input')];
+    if (long) fields.push(sk('label'), sk('input tall-input'));
+    return skelPanel(skDiv('panel-body skel skel-form', fields));
+  }
   function buildSkel(path) {
     var key = String(path || '').replace(/\/$/, ''), spec = SKEL[key];
-    if (!spec && /^\/web\/(stacks|services)\/[^/]+/.test(key)) spec = 'a2 s4 tabs p4';
+    if (!spec && /^\/web\/stacks\/[^/]+$/.test(key)) spec = 'a4 k2 t2 k3 p2';
+    if (!spec && /^\/web\/stacks\/[^/]+\/config$/.test(key)) spec = 'a2 tabs p2 t2 p2';
+    if (!spec && /^\/web\/stacks\/[^/]+\/revisions\/[^/]+$/.test(key)) spec = 'a1 fl';
+    if (!spec && /^\/web\/backups\/[^/]+\/files$/.test(key)) spec = 'a3 t3 p2 p2';
     if (!spec) return null;
     var root = skDiv('page-skel is-nav is-shaped'); root.setAttribute('aria-hidden', 'true');
     spec.split(' ').forEach(function (tok) {
-      var m = /^([a-z]+)(\d*)$/.exec(tok), kind = m[1], n = +m[2] || 0, i, e;
+      var m = /^([a-z]+)(\d*)(r?)$/.exec(tok), kind = m[1], n = +m[2] || 0, i, e;
       if (kind === 'a') {
-        e = skDiv('page-head' + (n > 1 ? '' : ' single'), [skDiv('ph-text skel', [sk('title'), sk('short')]), skDiv('ph-actions', n > 1 ? [sk('btn'), sk('btn wide')] : [sk('btn')])]);
+        var btns = []; for (i = 0; i < Math.max(1, Math.min(n, 4)); i++) btns.push(sk('btn' + (i === n - 1 && n > 1 ? ' wide' : '')));
+        e = skDiv('page-head' + (n > 1 ? '' : ' single'), [skDiv('ph-text skel', [sk('title'), sk('short')]), skDiv('ph-actions', btns)]);
       } else if (kind === 'hero') {
         e = skDiv('stats skel-stats has-hero', [skDiv('stat hero', [sk('short'), sk('tall')])]);
         e.dataset.heroOnly = '1';
       } else if (kind === 's') {
-        var kids = []; for (i = 0; i < n; i++) kids.push(skDiv('stat', [sk('short'), sk('tall'), sk('foot')]));
+        var kids = []; for (i = 0; i < n; i++) kids.push(skDiv('stat', [sk('short'), sk('tall')]));
         e = skDiv('stats skel-stats', kids);
       } else if (kind === 'tabs') {
-        var tk = []; for (i = 0; i < (n || 3); i++) tk.push(sk('tab'));
-        e = skDiv('skel-tabs' + ((n || 3) > 2 ? ' full' : ''), tk);
+        var tk = []; for (i = 0; i < (n || 3); i++) tk.push(skDiv('skel-tab', [sk('tablabel')]));
+        e = skDiv('skel-tabs', tk);
+        if (m[3]) e = skDiv('skel-tabsbar', [e, sk('range')]);
       } else if (kind === 'bar') {
         e = skDiv('skel-bar', [sk('field'), sk('btn')]);
       } else if (kind === 'f') {
-        e = skDiv('panel', [skDiv('panel-head', [sk('head')]), skDiv('panel-body skel skel-form', [sk('label'), sk('input'), sk('label'), sk('input'), sk('input tall-input')])]);
+        e = skelForm(false);
+      } else if (kind === 'fl') {
+        e = skelForm(true);
+      } else if (kind === 'k') {
+        e = skelKV(n || 4);
+      } else if (kind === 't') {
+        e = skelTable(n || 4);
+      } else if (kind === 'g') {
+        e = skDiv('skel-grid2', [skelPanel(skelRows(3)), skelPanel(skelRows(3))]);
+      } else if (kind === 'qa') {
+        var links = []; for (i = 0; i < 3; i++) links.push(skDiv('skel-qa-link', [sk('symbol'), skDiv('skel-qa-text', [sk('line w60')])]));
+        e = skDiv('skel-qa', [skDiv('skel-qa-head', [sk('head')]),
+          skDiv('skel-qa-lead', [sk('symbol'), skDiv('skel-qa-text', [sk('line w50'), sk('line w70')]), sk('btn')]),
+          skDiv('skel-qa-links', links)]);
       } else {
-        var rows = []; for (i = 0; i < (n || 4); i++) rows.push(sk('row' + (i % 3 === 1 ? ' w80' : i % 3 === 2 ? ' w65' : '')));
-        if (kind === 't') rows.unshift(sk('thead'));
-        e = skDiv('panel', [skDiv('panel-head', [sk('head')]), skDiv('panel-body skel skel-rows', rows)]);
+        e = skelPanel(skelRows(n || 4));
       }
       root.appendChild(e);
     });

@@ -103,6 +103,7 @@ func init() {
 		"common.yes":         "Yes",
 		"common.no":          "No",
 		"common.loading":     "Loading…",
+		"common.offline":     "You're offline. Reconnect and try again.",
 		"common.saving":      "Saving…",
 		"common.working":     "Working…",
 		"common.last_run":    "Last run",

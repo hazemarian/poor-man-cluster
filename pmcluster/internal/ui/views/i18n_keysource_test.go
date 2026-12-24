@@ -23,7 +23,7 @@ var (
 	reKeyLiteral = regexp.MustCompile(`"([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)"`)
 	reNotAKey    = regexp.MustCompile(
 		`(?i)\.(?:com|net|org|io|dev|site|art|local|internal|test|example|app|` +
-			`pem|crt|cer|key|yml|yaml|json|toml|txt|md|html|css|js|map|gz|zip|db|sql)$`)
+			`pem|crt|cer|key|yml|yaml|json|toml|txt|md|html|css|js|map|gz|zip|db|sql|webmanifest)$`)
 )
 
 func TestControllerKeysAreTranslated(t *testing.T) {

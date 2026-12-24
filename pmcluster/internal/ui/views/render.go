@@ -234,6 +234,9 @@ func icon(name string) template.HTML {
 
 // Page renders a standalone document (login/setup/app).
 func (r *Renderer) Page(c *gin.Context, name string, data any) {
+	// Sign-in and setup pages carry forms tied to the session; the terminal is
+	// private. Never let a browser keep one after the session ends.
+	c.Header("Cache-Control", "no-store")
 	r.execute(c, name, data)
 }
 

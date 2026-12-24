@@ -298,6 +298,43 @@ daemon and the edge render identical URLs from the same embedded FS);
 registered in `render.go` and is the only supported way to reference an asset —
 a test fails if any template hardcodes `/web/static/`.
 
+HTML is the opposite: a page can carry one operator's data, so `Page()` sends
+`Cache-Control: no-store`, and a fragment route (the same URL answers both a
+full page and an htmx fragment) sends `no-cache` with
+`Vary: HX-Request, HX-History-Restore-Request`. API responses are not cached by
+the console; they are the live cluster state.
+
+## Installable PWA
+
+The console is installable from Chrome, Edge and Safari. The manifest is served
+at `/web/manifest.webmanifest` and the worker at `/web/sw.js`; both are public
+(they are fetched before sign-in), both carry an `ETag` and revalidate, and the
+worker is allowed to control `/web/` only. The reverse proxy and the daemon API
+are outside its scope.
+
+What the worker caches is deliberately narrow:
+
+- **Static assets only**, cache-first. They are already content-addressed and
+  immutable, so offline CSS/JS/fonts cost nothing in correctness.
+- **No HTML and no API responses.** A page or a JSON body can hold one
+  operator's data; keeping it on disk outlives the logout and leaks between
+  accounts on a shared machine. Navigations are network-only and fall back to a
+  small offline document (English or Arabic, chosen from the browser's
+  language).
+
+The icons (`/web/static/icons/`) include 192 and 512 px "any" icons, a 512 px
+maskable icon and a 180 px Apple touch icon; `login.html` and `app.html` also
+carry the iOS standalone meta tags and light/dark `theme-color` values.
+`pwa.js` registers the worker only in a secure context (HTTPS, or localhost for
+a developer), and failure to register never breaks the page.
+
+Installation needs HTTPS: the deployed console sits behind Traefik and meets
+that; a plain-HTTP LAN address will render the console but not install it.
+There is no custom install button — the browser's own install affordance (the
+icon in the address bar, or Share → Add to Home Screen on iOS) is the entry
+point.
+
+
 ## What the console does NOT cover
 
 Service-level operations beyond the whitelisted set are CLI territory —

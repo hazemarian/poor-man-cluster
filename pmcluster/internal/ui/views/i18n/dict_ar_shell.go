@@ -110,6 +110,7 @@ func init() {
 		"common.yes":         "نعم",
 		"common.no":          "لا",
 		"common.loading":     "جارٍ التحميل…",
+		"common.offline":     "لا يوجد اتصال. أعد الاتصال ثم حاول مجددًا.",
 		"common.saving":      "جارٍ الحفظ…",
 		"common.working":     "جارٍ التنفيذ…",
 		"common.last_run":    "آخر تشغيل",
