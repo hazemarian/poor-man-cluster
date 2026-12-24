@@ -1022,7 +1022,9 @@
       var p = document.createElement('span'); p.className = 'seg-pill no-anim'; p.setAttribute('aria-hidden', 'true');
       c.insertBefore(p, c.firstChild); c._pill = p; c.classList.add('has-pill');
       place(c, false);
-      new MutationObserver(function () { place(c, true); }).observe(c, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'aria-selected', 'aria-current'] });
+      // The thumb is inside c, and placing it writes its class. Reacting to that write would loop forever (with reduced
+      // motion it did, and froze the page), so records about the thumb itself are ignored.
+      new MutationObserver(function (m) { if (m.some(function (r) { return r.target !== p; })) place(c, true); }).observe(c, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'aria-selected', 'aria-current'] });
       if (window.ResizeObserver) new ResizeObserver(function () { place(c, false); }).observe(c);
     }
     function scan(root) { (root.querySelectorAll ? root.querySelectorAll('.seg, .tabs') : []).forEach(init); }
@@ -1048,7 +1050,8 @@
       if (snap) { void pill.offsetWidth; requestAnimationFrame(function () { pill.classList.remove('no-anim'); }); }
     }
     place(false);
-    new MutationObserver(function () { place(true); }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['class'] });
+    // As above: the pill's own class writes must not trigger another placement.
+    new MutationObserver(function (m) { if (m.some(function (r) { return r.target !== pill; })) place(true); }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['class'] });
     window.addEventListener('resize', function () { place(false); });
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { place(false); });
     nav.addEventListener('transitionend', function (e) { if (e.target !== pill) place(false); }); // groups opening/closing move the items
