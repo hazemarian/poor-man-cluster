@@ -1,0 +1,27 @@
+{
+  "id": "/web/",
+  "name": "Poor Man's Cluster",
+  "short_name": "pmcluster",
+  "description": "The pmcluster operator console: deploy stacks, run services, and manage the cluster.",
+  "lang": "en",
+  "dir": "ltr",
+  "start_url": "/web/",
+  "scope": "/web/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "launch_handler": { "client_mode": "navigate-existing" },
+  "background_color": "#101514",
+  "theme_color": "#101514",
+  "categories": ["developer", "productivity", "utilities"],
+  "prefer_related_applications": false,
+  "icons": [
+    { "src": "/web/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/web/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/web/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Stacks", "short_name": "Stacks", "url": "/web/stacks" },
+    { "name": "Deploy", "short_name": "Deploy", "url": "/web/deploy" },
+    { "name": "Observability", "short_name": "Observe", "url": "/web/observability" }
+  ]
+}

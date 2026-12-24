@@ -164,6 +164,10 @@ type stackDetailData struct {
 	Services      []serviceRow
 	ServicesKnown bool
 
+	// MoveTargets are the nodes a move can go to. Empty when the node list could
+	// not be read; the page then asks for a hostname instead.
+	MoveTargets []string
+
 	ErrKey  string
 	ErrRaw  string
 	MsgKey  string
@@ -553,6 +557,11 @@ func (c Stacks) loadStack(ctx context.Context, name string) stackDetailData {
 	}
 	d.Detail = sd
 
+	var nodes []pmapi.Node
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() { defer wg.Done(); nodes, _ = c.API.Nodes(ctx) }()
+
 	// The stack's services, straight from the swarm. A read failure is not a
 	// page error: the detail above still stands, so the services panel renders
 	// as unknown instead of claiming an empty stack.
@@ -572,7 +581,28 @@ func (c Stacks) loadStack(ctx context.Context, name string) stackDetailData {
 		// Without this the page reads 0/1 and nothing else.
 		d.Services = c.attachTaskErrors(ctx, d.Services)
 	}
+	wg.Wait()
+	d.MoveTargets = moveTargets(nodes, d.Services)
 	return d
+}
+
+// moveTargets lists the nodes the daemon would accept: ready and active, and not
+// the one node the stack is already pinned to.
+func moveTargets(nodes []pmapi.Node, svcs []serviceRow) []string {
+	pins := map[string]bool{}
+	for _, s := range svcs {
+		if s.Node != "" {
+			pins[s.Node] = true
+		}
+	}
+	var out []string
+	for _, n := range nodes {
+		if n.Status != "ready" || n.Availability != "active" || (len(pins) == 1 && pins[n.Hostname]) {
+			continue
+		}
+		out = append(out, n.Hostname)
+	}
+	return out
 }
 
 // backupTone maps the statuses the daemon reports onto the pill tones that

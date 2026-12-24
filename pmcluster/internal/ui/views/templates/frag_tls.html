@@ -51,7 +51,7 @@
             {{if .Site.Expired}}<span class="pill bad"><i class="dot"></i>{{TF "tls.expired_days" (N .Site.AbsDays)}}</span>
             {{else if .Site.Expiring}}<span class="pill warn"><i class="dot"></i>{{TF "tls.days_left" (N .Site.DaysLeft)}}</span>
             {{else}}<span class="pill good"><i class="dot"></i>{{TF "tls.days_left" (N .Site.DaysLeft)}}</span>{{end}}
-            <span class="muted iso" dir="ltr">{{.Site.NotAfter}}</span>
+            <span class="muted iso" dir="ltr">{{tsAPI .Site.NotAfter}}</span>
           {{else}}
             <span class="pill plain"><i class="dot"></i>{{T "tls.expiry_unknown"}}</span>
           {{end}}
@@ -67,7 +67,7 @@
       </div>
       <div class="kv-row">
         <span class="k">{{T "tls.not_before_label"}}</span>
-        <span class="v iso" dir="ltr">{{if .Site.NotBefore}}{{.Site.NotBefore}}{{else}}{{T "common.unknown"}}{{end}}</span>
+        <span class="v iso" dir="ltr">{{if .Site.NotBefore}}{{tsAPI .Site.NotBefore}}{{else}}{{T "common.unknown"}}{{end}}</span>
       </div>
       <div class="kv-row">
         <span class="k">{{T "tls.sans_label"}}</span>
@@ -78,7 +78,7 @@
       </div>
       <div class="kv-row">
         <span class="k">{{T "tls.updated_label"}}</span>
-        <span class="v iso" dir="ltr">{{if .Site.Updated}}{{.Site.Updated}}{{else}}{{T "common.unknown"}}{{end}}</span>
+        <span class="v iso" dir="ltr">{{if .Site.Updated}}{{tsAPI .Site.Updated}}{{else}}{{T "common.unknown"}}{{end}}</span>
       </div>
     </div>
     <details class="details">
@@ -126,7 +126,7 @@
                 {{if .Expired}}<span class="pill bad"><i class="dot"></i>{{TF "tls.expired_days" (N .AbsDays)}}</span>
                 {{else if .Expiring}}<span class="pill warn"><i class="dot"></i>{{TF "tls.days_left" (N .DaysLeft)}}</span>
                 {{else}}<span class="pill good"><i class="dot"></i>{{TF "tls.days_left" (N .DaysLeft)}}</span>{{end}}
-                <div class="muted iso" dir="ltr">{{.NotAfter}}</div>
+                <div class="muted iso nowrap" dir="ltr">{{tsAPI .NotAfter}}</div>
               {{else}}
                 <span class="pill plain"><i class="dot"></i>{{T "tls.expiry_unknown"}}</span>
               {{end}}
@@ -143,9 +143,9 @@
               {{end}}
             </td>
             <td>
-              {{if .SANList}}<span class="mono iso" dir="ltr" title="{{P .SANCount "plural.sans"}}">{{.SANList}}</span>{{else}}<span class="muted">{{P .SANCount "plural.sans"}}</span>{{end}}
+              {{if .SANList}}<span class="mono iso trunc" dir="ltr" title="{{.SANList}}">{{.SANList}}</span>{{else}}<span class="muted">{{P .SANCount "plural.sans"}}</span>{{end}}
             </td>
-            <td class="muted iso" dir="ltr">{{if .Updated}}{{.Updated}}{{else}}{{T "common.unknown"}}{{end}}</td>
+            <td class="muted iso nowrap" dir="ltr">{{if .Updated}}{{tsAPI .Updated}}{{else}}{{T "common.unknown"}}{{end}}</td>
             <td>
               <div class="row-actions">
                 <button type="button" class="btn btn-ghost btn-sm" data-copy="{{.Domain}}" onclick="copyVal(this)" data-tip="{{T "tls.copy_host"}}" aria-label="{{T "tls.copy_host"}}">{{icon "copy"}}<span class="sr-only">{{T "tls.copy_host"}}</span></button>
@@ -176,7 +176,7 @@
           {{else}}<span class="pill plain"><i class="dot"></i>{{T "tls.covers_unknown"}}</span>{{end}}
         </span></div>
         <div class="kv-row"><span class="k">{{T "tls.sans_label"}}</span><span class="v">{{P .SANCount "plural.sans"}}{{if .SANList}} <span class="muted mono iso" dir="ltr">{{.SANList}}</span>{{end}}</span></div>
-        <div class="kv-row"><span class="k">{{T "tls.updated_label"}}</span><span class="v muted iso" dir="ltr">{{if .Updated}}{{.Updated}}{{else}}{{T "common.unknown"}}{{end}}</span></div>
+        <div class="kv-row"><span class="k">{{T "tls.updated_label"}}</span><span class="v muted iso" dir="ltr">{{if .Updated}}{{tsAPI .Updated}}{{else}}{{T "common.unknown"}}{{end}}</span></div>
         <div class="action-bar">
           <button type="button" class="btn btn-sm" data-copy="{{.Domain}}" onclick="copyVal(this)" data-tip="{{T "tls.copy_host"}}">{{icon "copy"}}<span>{{T "tls.copy_host"}}</span></button>
           <form hx-post="/web/tls/remove/{{.Domain}}" hx-target="#view" hx-swap="innerHTML" hx-confirm="{{TF "tls.remove_confirm" .Domain}}" hx-disabled-elt="find [type='submit']">

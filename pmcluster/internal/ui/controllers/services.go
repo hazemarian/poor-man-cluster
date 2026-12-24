@@ -132,7 +132,8 @@ func (c Services) List(g *gin.Context) {
 		if row.Converged {
 			d.Ready++
 		}
-		if row.Short {
+		// A one-shot job that finished runs nothing on purpose; it is not short.
+		if row.Short && !row.Complete {
 			d.Short++
 		}
 		if s.Stack != "" {

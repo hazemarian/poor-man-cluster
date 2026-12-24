@@ -627,7 +627,7 @@ func TestControllers_Services(t *testing.T) {
 	h.mountServices()
 	for _, tc := range []struct{ path, want string }{
 		{"/web/services", "nginx:1.27"},
-		{"/web/services/demo/web/tasks", "running"},
+		{"/web/services/demo/web/tasks", "Running"},
 		{"/web/services/demo/web/logs", "hello"},
 	} {
 		rr := h.get(t, tc.path)

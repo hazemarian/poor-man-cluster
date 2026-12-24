@@ -47,6 +47,7 @@ func init() {
 		"nodes.demote_confirm":           "Remove {0} from the storage nodes? Stateful stacks pinned to it must be moved first.",
 		"services.restart_confirm":       "Restart {0}? Docker replaces its tasks one at a time, so the other replicas keep serving.",
 		"services.image_stale":           "Image {0} days old — this node is running a stale cached image (registry auth missing?)",
+		"services.image_age":             "Image {0} days old",
 		"services.update_paused_hint":    "update paused — a task failed; see the tasks tab",
 		"services.foot_replicas":         "Replicas are shown as running / desired.",
 		"services.no_stack":              "No stack",
@@ -198,6 +199,7 @@ func init() {
 		"err.backup_platform_offsite":      "The archive was written but no offsite destination is configured, so the restore point never left this host.",
 		"backups.stats_last_verified":      "Last verified backup",
 		"backups.stats_last_verified_foot": "{0} days ago",
+		"backups.today":                    "Today",
 		"backups.stats_last_verified_none": "No successful run recorded yet",
 		"backups.stats_schedule":           "Schedule",
 		"backups.stats_schedule_value":     "On demand",
@@ -326,4 +328,6 @@ func init() {
 		"terminal.failed":       "Could not start the terminal session.",
 		"terminal.load_failed":  "The terminal engine could not load.",
 	})
+
+	registerPlural(EN, "plural.files", PluralForms{One: "{n} file", Other: "{n} files"})
 }

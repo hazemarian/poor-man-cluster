@@ -30,6 +30,7 @@ func init() {
 		"deploy.st_stacks":            "Known stacks",
 		"deploy.st_stacks_foot":       "Stacks the daemon reports",
 		"deploy.st_unknown_foot":      "Unknown — the stack list could not be read",
+		"deploy.st_unnamed_foot":      "Shown once the stack is named",
 
 		// --- Deploy: the manifest form ---------------------------------------
 		"deploy.form_title":      "Manifest",

@@ -15,10 +15,18 @@ var (
 	redactBasic  = regexp.MustCompile(`(?i)\bBasic\s+[A-Za-z0-9+/=]{8,}`)
 	redactAuth   = regexp.MustCompile(`(?i)(\bAuthorization\s*[:=]\s*)(Bearer|Basic)\s+[^\s,;]+`)
 	redactEmail  = regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`)
-	redactPhone  = regexp.MustCompile(`\+?[0-9][0-9 .()_-]{7,}[0-9]`)
-	// A bare calendar date matches the phone shape but is not sensitive, and
-	// redacting it makes every timestamp in a log line unreadable.
-	isoDate        = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+	// Only shapes people write a phone number in: an international +prefix, a
+	// national number with its leading zero, an area code in brackets, or 3-3-4
+	// groups. A plain run of digits is left alone. In a log it is far more often a
+	// byte count, a duration, a port or an order id, and masking those makes the
+	// line useless to the person reading it. $1 is the character before the
+	// number: RE2 has no lookbehind, and "id=a0912345678" is not a phone.
+	redactPhone = regexp.MustCompile(`(^|[^0-9A-Za-z_.:/+-])(` +
+		`\+[1-9][0-9 .()-]{6,18}[0-9]` +
+		`|00[1-9][0-9]{7,12}` +
+		`|0[1-9][0-9]{1,2}[ -]?[0-9]{3}[ -]?[0-9]{3,4}` +
+		`|\([0-9]{3}\)[ -]?[0-9]{3}[ .-]?[0-9]{4}` +
+		`|[0-9]{3}[-. ][0-9]{3}[-. ][0-9]{4})\b`)
 	redactIP       = regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?::[0-9]{1,5})?\b`)
 	redactURLCreds = regexp.MustCompile(`(?i)(://[^/:\s]+):([^@\s]+)@`)
 	redactAssign   = regexp.MustCompile(`(?i)(["']?\b(?:password|passwd|secret|token|api[_-]?key)\b["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;}]+)`)
@@ -89,12 +97,7 @@ func (r Redactor) Text(value string) string {
 	})
 	result = redactEmail.ReplaceAllString(result, "<EMAIL>")
 	result = redactIP.ReplaceAllString(result, `<ADDR>`)
-	result = redactPhone.ReplaceAllStringFunc(result, func(match string) string {
-		if isoDate.MatchString(match) {
-			return match
-		}
-		return "<PHONE>"
-	})
+	result = redactPhone.ReplaceAllString(result, `${1}<PHONE>`)
 	return result
 }
 

@@ -35,7 +35,7 @@
               <form hx-post="/web/users/approve" hx-target="#view" hx-swap="innerHTML" class="row-actions">
                 <input type="hidden" name="id" value="{{.ID}}">
                 <input type="hidden" name="email" value="{{.Email}}">
-                <select class="finput" name="role">
+                <select class="finput" name="role" aria-label="{{T "users.col_role"}}">
                   {{$row := .}}
                   {{range $row.Roles}}<option value="{{.}}"{{if eq . "operator"}} selected{{end}}>{{.}}</option>{{end}}
                 </select>
@@ -88,8 +88,8 @@
           <thead>
             <tr>
               <th>{{T "common.username"}}</th>
-              <th>{{T "common.status"}}</th>
               <th>{{T "common.role"}}</th>
+              <th>{{T "common.status"}}</th>
               <th class="num">{{T "users.col_last_signin"}}</th>
               <th class="num">{{T "common.created"}}</th>
               <th><span class="sr-only">{{T "common.actions"}}</span></th>

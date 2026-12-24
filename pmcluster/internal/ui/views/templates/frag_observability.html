@@ -405,9 +405,9 @@
 
 {{define "observability_foot2"}}{{if .Dash.TraceKPI.ErrTraces}}<bdi class="iso" dir="ltr">{{N .Dash.TraceKPI.ErrTraces}}</bdi> {{T "obs.kpi_traces_err"}}{{else}}{{T "obs.kpi_traces_ok"}}{{end}}{{end}}
 
-{{define "observability_value4"}}{{if .Health.BackupHasVerified}}{{N .Health.BackupAgeDays}} {{T "observability.days"}}{{else}}{{T "observability.no_verified_backup"}}{{end}}{{end}}
+{{define "observability_value4"}}{{if .Health.BackupHasVerified}}{{if .Health.BackupAgeDays}}{{P .Health.BackupAgeDays "plural.days"}}{{else}}{{T "backups.today"}}{{end}}{{else}}{{T "observability.no_verified_backup"}}{{end}}{{end}}
 
-{{define "observability_value5"}}{{if not .Health.TLSHasCertificate}}{{T "observability.no_certificate"}}{{else if .Health.TLSExpired}}<span class="pill bad">{{T "observability.expired"}}</span>{{else}}{{N .Health.TLSDays}} {{T "observability.days"}}{{end}}{{end}}
+{{define "observability_value5"}}{{if not .Health.TLSHasCertificate}}{{T "observability.no_certificate"}}{{else if .Health.TLSExpired}}<span class="pill bad">{{T "observability.expired"}}</span>{{else}}{{P .Health.TLSDays "plural.days"}}{{end}}{{end}}
 
 {{define "observability_foot3"}}{{T "observability.tls_expiry_foot"}}{{if .Health.TLSPartial}} · {{T "observability.partial"}}{{end}}{{end}}
 
