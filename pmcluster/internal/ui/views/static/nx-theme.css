@@ -2180,3 +2180,10 @@ html:root:root .badge-rows .kv-row .v { display: flex; align-items: center; gap:
 html:root:root .badge-rows .kv-row .v > code { flex: 1 1 auto; min-width: 0; }
 html:root:root .badge-rows .kv-row:last-child { border-bottom: 0; }
 @media (min-width: 768px) { html:root:root .obs-bar > :is(.obs-filters, form, .dd) { margin-block: 0; align-self: center; } }
+/* Phone service rows: the platform tag goes under the name instead of being cut off beside it. */
+@media (max-width: 767px) {
+  html:root:root .obs-svc { grid-template-columns: minmax(84px, 1fr) auto minmax(0, auto); }
+  html:root:root .obs-svc-name > .pill { display: table; margin-top: 4px; }
+  html:root:root[dir="rtl"] .obs-svc-name > .pill { margin-left: auto; margin-right: 0; }
+  html:root:root .obs-svc-state .pill.plain { white-space: normal; text-align: center; }
+}
