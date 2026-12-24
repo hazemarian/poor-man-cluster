@@ -44,9 +44,9 @@ The wizard persists settings, then runs `cluster up` (fresh install) or `cluster
 Alternatively, use `cluster up` directly with flags:
 
 ```bash
-pmcluster cluster up --domain=<your-domain> --openobserve-email=admin@<your-domain> --cert=<cert.pem> --key=<key.pem>
+pmcluster cluster up --domain=<your-domain> --observability-admin-email=admin@<your-domain> --cert=<cert.pem> --key=<key.pem>
 # OR with Let's Encrypt (HTTP-01; DNS must point here and port 80 reachable):
-pmcluster cluster up --domain=<your-domain> --openobserve-email=admin@<your-domain> --acme-email=<you@host>
+pmcluster cluster up --domain=<your-domain> --observability-admin-email=admin@<your-domain> --acme-email=<you@host>
 ```
 
 > **`cluster up` is init-only.** It refuses to run on an already-initialised cluster — use `cluster update` instead. When no data flags are supplied, it falls back to the interactive setup wizard.

@@ -18,7 +18,7 @@
 #   PMCLUSTER_DOMAIN=<domain>            required to auto 'cluster up' on a fresh box
 #   PMCLUSTER_CERT / PMCLUSTER_KEY       PEM file paths (BYO cert mode)
 #   PMCLUSTER_ACME_EMAIL=<you@host>      alt: Let's Encrypt mode
-#   PMCLUSTER_OPENOBSERVE_EMAIL=<you@host>
+#   PMCLUSTER_OBSERVABILITY_ADMIN_EMAIL=<you@host>
 #
 # On a fresh box with no cluster, install.sh runs 'pmcluster cluster up' using
 # the PMCLUSTER_* inputs; on a box where the 'infra' stack is already deployed
@@ -155,7 +155,7 @@ echo "  pmcluster cluster up/update   (manager), pmcluster join (node), or pmclu
 echo
 echo "Next (if not already done):"
 echo "  pmcluster init                # create ~/.pmcluster + bootstrap user"
-echo "  pmcluster cluster up --domain=<your-domain> --cert=<cert> --key=<key> --openobserve-email=<you@host>"
+echo "  pmcluster cluster up --domain=<your-domain> --cert=<cert> --key=<key> --observability-admin-email=<you@host>"
 echo "  pmcluster join --token=<token> --manager=<manager>:2377   # join a swarm node"
 echo
 echo "Manage the daemon:"
@@ -178,7 +178,7 @@ fi
 #   PMCLUSTER_DOMAIN=<domain>            required to auto 'cluster up' on a fresh box
 #   PMCLUSTER_CERT / PMCLUSTER_KEY       PEM file paths (BYO cert mode)
 #   PMCLUSTER_ACME_EMAIL=<you@host>      alt: Let's Encrypt mode
-#   PMCLUSTER_OPENOBSERVE_EMAIL=<you@host>
+#   PMCLUSTER_OBSERVABILITY_ADMIN_EMAIL=<you@host>
 CLUSTER_APPLY="${CLUSTER_APPLY:-auto}"
 PMCLUSTER_USER="${PMCLUSTER_USER:-${SUDO_USER:-$(id -un)}}"
 PMCLUSTER_HOME="$(eval echo ~${PMCLUSTER_USER})"
@@ -219,8 +219,10 @@ run_cluster_apply() {
   elif [ -n "${PMCLUSTER_ACME_EMAIL:-}" ]; then
     UP_ARGS+=(--acme-email="$PMCLUSTER_ACME_EMAIL")
   fi
-  if [ -n "${PMCLUSTER_OPENOBSERVE_EMAIL:-}" ]; then
-    UP_ARGS+=(--openobserve-email="$PMCLUSTER_OPENOBSERVE_EMAIL")
+  # The old variable name still works: provisioning scripts already export it.
+  local ADMIN_EMAIL="${PMCLUSTER_OBSERVABILITY_ADMIN_EMAIL:-${PMCLUSTER_OPENOBSERVE_EMAIL:-}}"
+  if [ -n "$ADMIN_EMAIL" ]; then
+    UP_ARGS+=(--observability-admin-email="$ADMIN_EMAIL")
   fi
 
   if ! "$PREFIX/pmcluster" cluster up "${UP_ARGS[@]}"; then
