@@ -89,7 +89,7 @@ pmcluster cluster up --domain=example.com --observability-admin-email=ops@exampl
   --cert=/path/to/cert.pem --key=/path/to/key.pem
 ```
 
-Bootstrap passwords (Traefik gate / OpenObserve / edge / SeaweedFS) are generated randomly and printed **once**; retrieve later with `pmcluster credentials list` / `credentials show <name>`.
+Bootstrap passwords (Traefik gate / Parseable / edge / SeaweedFS) are generated randomly and printed **once**; retrieve later with `pmcluster credentials list` / `credentials show <name>`.
 
 Once DNS resolves: `https://traefik.<domain>` (dashboard), `https://observ.<domain>` (observability), `https://pmcluster.<domain>` (console + API). The daemon runs as a systemd service — no manual unit management.
 
@@ -199,7 +199,7 @@ produce — is in [`docs/runners.md`](docs/runners.md) and
 | Reconcile drift / rebuild missing | `pmcluster cluster update` |
 | Off-node CLI | `pmcluster --api-url https://pmcluster.example.com --api-token pmc_… <cmd>` |
 
-Alerting (service down, error spikes, memory) is configured in OpenObserve under **Alerts → Alert Rules** — email, Slack, or any HTTP endpoint.
+Alerting is configured in Parseable's own console, under **Alerts**.
 
 ## Tear down
 
