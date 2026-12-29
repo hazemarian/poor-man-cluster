@@ -112,7 +112,7 @@ services:
 | `ports` | — | published ports: `target` (container, required), `published`, `mode` (`ingress`/`host`). All publishing is TCP (`protocol` was removed — no service needs UDP). For single-port services prefer `expose.external` |
 | `configs` | — | Swarm config file mounts: each entry is `config_path(<name>)`. The platform resolves the path — `<config_mount_root>/<name>.yaml`, default `/etc/config/app.yaml`, `.yaml` appended only when the name has no extension — and the rendered compose references the **content-addressed** Docker config (`<name>_<sha8>`) automatically. Same syntax in app and platform DSL |
 | `extra_hosts` | — | `host:ip` entries added to `/etc/hosts` (e.g. `host.docker.internal:host-gateway`) |
-| `resources` | — | `reservations`/`limits` with `cpus` + `memory` (e.g. `128M`, `1G`) |
+| `resources` | `limits: 1 CPU / 512M` for app services | `reservations`/`limits` with `cpus` + `memory` (e.g. `128M`, `1G`). An app service that declares no `limits` gets a default ceiling of 1 CPU / 512M so one runaway container cannot take the node; platform stacks and `run_once` jobs stay uncapped unless set |
 | `user` | — | container user (`0:0`) |
 | `labels` | — | raw Swarm service labels (standard auto-injected labels always win on collision) |
 | `logging` | — | `driver` + `options` map (e.g. `json-file` with `max-size`/`max-file`) |

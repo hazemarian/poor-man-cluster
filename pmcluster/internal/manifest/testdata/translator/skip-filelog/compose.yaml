@@ -11,6 +11,10 @@ services:
         service: otlp-service
         version: latest
       replicas: 1
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
       restart_policy:
         condition: any
         max_attempts: 5
@@ -25,7 +29,7 @@ services:
       LOG_LEVEL: warn
     image: myapp:latest
     labels:
-      io.pmcluster.spec_hash: 53940c6bd3bfdd635070fcc800559fd1683aa422b8147886e9bf9b9e75621eaf
+      io.pmcluster.spec_hash: 99bbbaf12a9984444e7a8218409fda04789e58a98403f7be4d2080a5e5ffcc54
     networks:
     - net
 version: "3.9"

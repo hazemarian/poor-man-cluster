@@ -10,6 +10,10 @@ services:
         service: worker
         version: latest
       replicas: 1
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
       restart_policy:
         condition: any
         max_attempts: 5
@@ -24,7 +28,7 @@ services:
       LOG_LEVEL: warn
     image: busybox:latest
     labels:
-      io.pmcluster.spec_hash: ddda0583286c0b6fefcfd5875c090aeb812e5855c8d9ce97f651ebd02c9dc01e
+      io.pmcluster.spec_hash: 168a7b48bd657b6d93ce41baf7d3854bb2eb2cad1678fda2c0a4b6c43628db20
     networks:
     - net
 version: "3.9"

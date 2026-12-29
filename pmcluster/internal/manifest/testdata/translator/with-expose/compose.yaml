@@ -21,6 +21,10 @@ services:
         traefik.http.services.web-app-api.loadbalancer.server.port: "8080"
         version: latest
       replicas: 1
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
       restart_policy:
         condition: any
         max_attempts: 5
@@ -35,7 +39,7 @@ services:
       LOG_LEVEL: warn
     image: nginx:latest
     labels:
-      io.pmcluster.spec_hash: 35dca4326d8fe1caf9aa68b6af250ee61204081c71931d9797f454232603d27c
+      io.pmcluster.spec_hash: 9b43168867e91dfaf4d443bbab3a6421161c8c69b819b85c1eec96e4543320c3
     networks:
     - net
     - traefik-net

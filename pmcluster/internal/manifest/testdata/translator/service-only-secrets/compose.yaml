@@ -31,6 +31,10 @@ services:
         constraints:
         - node.role == manager
       replicas: 1
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
       restart_policy:
         condition: any
         max_attempts: 5
@@ -54,7 +58,7 @@ services:
       timeout: 5s
     image: ghcr.io/nextrum-sy/shopapp:v20260705-test
     labels:
-      io.pmcluster.spec_hash: 8845e4e29115c6ce52c973a1d4d327722cb29ddfacaf6b18060c1482077e8704
+      io.pmcluster.spec_hash: a7a476f5e33482feab885111d5830240b8a3deda9fa3119040b9a14c52eef4fd
     networks:
     - net
     - traefik-net

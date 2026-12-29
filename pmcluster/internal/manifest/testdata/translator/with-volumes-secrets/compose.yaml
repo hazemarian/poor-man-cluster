@@ -16,6 +16,10 @@ services:
         constraints:
         - node.role == manager
       replicas: 1
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
       restart_policy:
         condition: any
         max_attempts: 5
@@ -38,7 +42,7 @@ services:
       timeout: 5s
     image: vault:1.15
     labels:
-      io.pmcluster.spec_hash: 77f268ce2e0058ad96175757a0057fe1c56b15b3e69cd6dc3397f412c8dd7623
+      io.pmcluster.spec_hash: 2a4b5dfb5b995f4a1cde6664d118916b78fe966c3736be39ee364d98028453b9
     networks:
     - net
     secrets:

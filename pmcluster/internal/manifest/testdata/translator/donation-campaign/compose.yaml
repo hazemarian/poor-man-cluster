@@ -28,6 +28,10 @@ services:
         traefik.http.services.donation-campaign-api.loadbalancer.server.port: "8080"
         version: latest
       replicas: 2
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
       restart_policy:
         condition: any
         max_attempts: 5
@@ -49,7 +53,7 @@ services:
       timeout: 5s
     image: ghcr.io/nextrum-sy/donation-campaign:latest
     labels:
-      io.pmcluster.spec_hash: 3c26174e02b49e9e59efe0cedac35f6cd322d7824bf8cd3537268c2d2f965010
+      io.pmcluster.spec_hash: cfec6daa3da4be91199439af4222d6d72b872472e69f19d4d6f87ea3739e55c8
     networks:
     - net
     - traefik-net
@@ -65,6 +69,10 @@ services:
         constraints:
         - node.role == manager
       replicas: 1
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
       restart_policy:
         condition: any
         max_attempts: 5
@@ -88,7 +96,7 @@ services:
       timeout: 5s
     image: postgres:14-alpine
     labels:
-      io.pmcluster.spec_hash: 74c5120f5dd618783f5ac86ea63c8066e5f9bfe1874465e59d922883db30d29e
+      io.pmcluster.spec_hash: 961f955942e0bc2483ef638335ae1f2ca84c661929042a8a3862a50ab28cb048
     networks:
     - net
     secrets:

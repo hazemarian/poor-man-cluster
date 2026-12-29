@@ -35,6 +35,10 @@ services:
         traefik.http.services.bookfair-api.loadbalancer.server.port: "8080"
         version: latest
       replicas: 1
+      resources:
+        limits:
+          cpus: "1"
+          memory: 512M
       restart_policy:
         condition: any
         max_attempts: 5
@@ -49,7 +53,7 @@ services:
       LOG_LEVEL: warn
     image: nginx:latest
     labels:
-      io.pmcluster.spec_hash: d13e45fb519ff0b1d1bbdb7c73243a343e3a8e728b12b8abd280a13da09884fe
+      io.pmcluster.spec_hash: f8c203c46828da10114c80f6d08dce6a09d67c152d30ed48664eb8afb7766b72
     networks:
     - net
     - traefik-net

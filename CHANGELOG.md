@@ -18,6 +18,9 @@ worse than one that states its range.
   carry `traefik.http.services.<scope>.loadbalancer.healthcheck.{path,interval,timeout,scheme}`
   from it, so Traefik only sends traffic to tasks whose probe passes (per-task
   probes; `traefik.docker.lbswarm` stays unset).
+- **Default resource ceilings.** App services that declare no `resources.limits` now
+  render `limits: {cpus: "1", memory: 512M}` (platform stacks and `run_once` stay
+  uncapped), so a runaway container cannot consume the node.
 - **Restart cap.** App (non-platform) services render `restart_policy.max_attempts: 5`
   inside `window: 10m` by default; `restart_max_attempts` / `restart_window` override
   it. Platform stacks keep Swarm's unlimited default; `run_once` is untouched.

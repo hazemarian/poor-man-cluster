@@ -419,6 +419,10 @@ const (
 	defaultRestartWindow       = "10m"
 	defaultUpdateFailureAction = "rollback"
 	defaultUpdateMonitor       = "30s"
+	// Default per-service ceilings for app services that declare no
+	// resources.limits (a runaway container must not take the node with it).
+	defaultServiceCPUs   = "1"
+	defaultServiceMemory = "512M"
 )
 
 func composeHealthcheckFromIR(s *IRService, log zerolog.Logger) *composeHealthcheck {
@@ -578,6 +582,15 @@ func composeDeployFromIR(app irApp, s *IRService, certResolver, pinNode string, 
 		if s.Resources.Limits != nil {
 			d.Resources.Limits = &composeResourceSpec{CPUs: s.Resources.Limits.CPUs, Memory: s.Resources.Limits.Memory}
 		}
+	}
+	// App services without an explicit limit get a modest ceiling so one
+	// runaway container cannot eat the node: 1 CPU / 512M. Platform stacks and
+	// run_once jobs stay uncapped (their manifests size them explicitly).
+	if !app.platform && !s.RunOnce && (d.Resources == nil || d.Resources.Limits == nil) {
+		if d.Resources == nil {
+			d.Resources = &composeResources{}
+		}
+		d.Resources.Limits = &composeResourceSpec{CPUs: defaultServiceCPUs, Memory: defaultServiceMemory}
 	}
 
 	if !s.RunOnce && s.Mode != "global" {

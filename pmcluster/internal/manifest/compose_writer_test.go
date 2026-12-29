@@ -947,11 +947,19 @@ func TestTranslate_Resources(t *testing.T) {
 		}
 	}
 
-	// No resources → the block stays omitted.
+	// No resources on an app service → default limits (1 CPU / 512M) so one
+	// container cannot take the node; a platform service stays uncapped.
 	app = baseApp()
 	_, cf = renderCompose(t, app, nil)
+	r = deployOf(t, cf, "api").Resources
+	if r == nil || r.Limits == nil || r.Limits.CPUs != defaultServiceCPUs || r.Limits.Memory != defaultServiceMemory {
+		t.Errorf("default app resources = %+v, want limits %s/%s", r, defaultServiceCPUs, defaultServiceMemory)
+	}
+	plat := baseApp()
+	plat.Platform = true
+	_, cf = renderCompose(t, plat, nil)
 	if r := deployOf(t, cf, "api").Resources; r != nil {
-		t.Errorf("deploy.resources should be nil when unset, got %+v", r)
+		t.Errorf("platform service without resources should stay uncapped, got %+v", r)
 	}
 
 	// Validation: cpus is a decimal string, memory a byte quantity.
