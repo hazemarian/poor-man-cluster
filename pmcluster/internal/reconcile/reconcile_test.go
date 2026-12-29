@@ -26,12 +26,23 @@ import (
 // canned per-stack service list.
 type fakeServices struct {
 	services.Service
-	svcs []services.ServiceSummary
-	err  error
+	svcs  []services.ServiceSummary
+	tasks map[string][]services.TaskRun
+	err   error
 }
 
 func (f *fakeServices) List(_ context.Context, _ string) ([]services.ServiceSummary, error) {
 	return f.svcs, f.err
+}
+
+func (f *fakeServices) Tasks(_ context.Context, stack, service string) ([]services.TaskRun, error) {
+	if f.tasks == nil {
+		return nil, nil
+	}
+	if t, ok := f.tasks[stack+"_"+service]; ok {
+		return t, nil
+	}
+	return f.tasks[service], nil
 }
 
 // recordingDeployer is a minimal cluster.StackDeployer recording calls.

@@ -304,6 +304,11 @@ func (r *Reconciler) runPass(ctx context.Context, id int64, log zerolog.Logger) 
 		}
 	}
 
+	// (b2) crash-loop quarantine: a service that keeps recreating tasks while
+	// under-replicated is scaled to 0 instead of melting the node. Resumes on
+	// the next deploy revision (or when the service is already back).
+	r.guardCrashLoops(ctx, stacks, log)
+
 	// (c) health snapshot
 	if err := r.snapshotHealth(ctx, log); err != nil && firstErr == nil {
 		firstErr = err
@@ -653,6 +658,7 @@ func (r *Reconciler) snapshotHealth(ctx context.Context, log zerolog.Logger) err
 	if err != nil {
 		return fmt.Errorf("list stacks for health snapshot: %w", err)
 	}
+	quarantine := r.loadQuarantine(ctx)
 	seen := map[string]bool{}
 	for _, st := range stackRows {
 		seen[st.Name] = true
@@ -673,6 +679,12 @@ func (r *Reconciler) snapshotHealth(ctx context.Context, log zerolog.Logger) err
 				Bool("run_once", s.RunOnce).Msg("reconcile — service status derived")
 		}
 		status := StackStatus(*st, svcs)
+		for _, s := range svcs {
+			if rec, ok := quarantine[s.Name]; ok && rec.Stack == st.Name {
+				svcStatus[s.Name] = StatusError
+				status = StatusError
+			}
+		}
 		log.Debug().Str("stack", st.Name).Str("status", status).Int("services", len(svcs)).
 			Msg("reconcile — stack status derived")
 		if err := r.Store.SetStackStatus(ctx, store.StackStatus{StackName: st.Name, Status: status, Services: svcStatus, UpdatedAt: time.Now().Unix()}); err != nil {

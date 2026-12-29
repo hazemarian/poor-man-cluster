@@ -55,9 +55,18 @@ Key properties:
   picks a healthy alternate storage node and moves the stack there (S3/store
   restore, 5-minute per-stack cooldown, detached from the pass) — see
   [storage-and-databases.md](storage-and-databases.md).
-- **Reports, never acts on health.** No auto-restart/force-update; crash-loop
-  retry is Swarm's restart-policy job. The only actions the loop takes are
-  drift re-applies and the opt-in storage failover.
+- **Reports, with two narrow health actions.** No auto-restart/force-update;
+  crash-loop retry is Swarm's restart-policy job (app services are capped at
+  `max_attempts: 5` inside `window: 10m`, and a failed rollout rolls back via
+  `update_config failure_action: rollback`). The loop itself takes three
+  actions: drift re-applies, the opt-in storage failover, and **crash-loop
+  quarantine** — an app service that recreated ≥10 tasks inside 10 minutes
+  while under-replicated (e.g. Rejected tasks in a 5s loop, which
+  restart_policy never counts) is scaled to 0 alone, recorded in the
+  `quarantined_services` cluster setting, and marked `error` in the snapshot;
+  it resumes automatically on the next deploy revision (recorded replicas
+  restored) or when the service is already back at desired. Node-level network
+  and docker watchdogs live in `pmcluster health-watch`, not here.
 - **Throttled failure logging.** A permanently broken stack (a sync that fails
   every pass) is logged and recorded **once per distinct error string** (plus a
   once-per-hour WRN heartbeat) and its status is marked `error` with the parse
