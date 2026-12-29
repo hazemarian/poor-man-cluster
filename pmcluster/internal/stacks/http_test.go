@@ -473,3 +473,50 @@ func TestDeployConflictRejectedAtAPI(t *testing.T) {
 		t.Error("stack missing after conflicting deploy")
 	}
 }
+
+// staticReader serves a fixed stack list; the endpoints under test only read.
+type staticReader struct{ stacks []Stack }
+
+func (r staticReader) Get(context.Context, string) (*Stack, error) {
+	return nil, store.ErrStackNotFound
+}
+
+func (r staticReader) List(context.Context) ([]Stack, error) { return r.stacks, nil }
+
+func (r staticReader) Revisions(context.Context, string, int) ([]Revision, error) { return nil, nil }
+
+// TestListStacksHandler_NewestFirst verifies GET /api/stacks presents the most
+// recently updated stack first, with the name breaking ties — the console's
+// stacks table renders API order directly, and the read side is name-ordered.
+func TestListStacksHandler_NewestFirst(t *testing.T) {
+	h := &HTTP{Read: staticReader{stacks: []Stack{
+		{Name: "alpha", UpdatedAt: 100},
+		{Name: "charlie", UpdatedAt: 300},
+		{Name: "bravo", UpdatedAt: 300},
+		{Name: "delta", UpdatedAt: 200},
+	}}}
+	r := chi.NewRouter()
+	h.Mount(r)
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/stacks", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /stacks = %d, want 200; body: %s", rec.Code, rec.Body.String())
+	}
+	var body struct {
+		Stacks []struct {
+			Name string `json:"name"`
+		} `json:"stacks"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	got := make([]string, 0, len(body.Stacks))
+	for _, s := range body.Stacks {
+		got = append(got, s.Name)
+	}
+	want := []string{"bravo", "charlie", "delta", "alpha"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("stack order = %v, want %v", got, want)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"sort"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
@@ -68,6 +69,15 @@ func (h *HTTP) list(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
+	// The reader returns the stack table in name order; the API and the console
+	// table present the most recently updated stack first (name breaks ties so
+	// the order is stable for stacks written in the same second).
+	sort.SliceStable(stacks, func(i, j int) bool {
+		if stacks[i].UpdatedAt != stacks[j].UpdatedAt {
+			return stacks[i].UpdatedAt > stacks[j].UpdatedAt
+		}
+		return stacks[i].Name < stacks[j].Name
+	})
 	out := make([]map[string]any, 0, len(stacks))
 	for _, s := range stacks {
 		out = append(out, stackJSON(s))

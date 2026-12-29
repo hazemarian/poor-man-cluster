@@ -818,7 +818,7 @@ paths:
                     type: string
   /api/stacks:
     get:
-      summary: List deployed stacks
+      summary: List deployed stacks, most recently updated first
       operationId: listStacks
       security:
         - bearerAuth: []
