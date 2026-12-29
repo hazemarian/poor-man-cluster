@@ -59,17 +59,16 @@ func TestControlLoopE2E(t *testing.T) {
 			// The image must still RESOLVE (deploys pin every tag to a registry digest
 			// at render time, so a nonexistent tag is refused before anything is
 			// applied), so the failure comes from the container itself: a command that
-			// exits 1. The stack is removed first so the degraded deploy is a fresh
-			// service with no healthy old task to keep it at 1/1 — Desired stays 1
-			// while Replicas is 0. The loop converges TO this state since it is the
-			// recorded manifest, and it snapshots the live under-replication as degraded.
+			// exits 1. The update runs stop-first so the healthy old task is replaced
+			// instead of kept — Desired stays 1 while Replicas is 0. The loop converges
+			// TO this state since it is the recorded manifest, and it snapshots the
+			// live under-replication as degraded.
 			degraded := strings.Replace(app.manifest,
 				"    image: nginx:1.27-alpine\n",
-				"    image: nginx:1.27-alpine\n    command: [\"sh\", \"-c\", \"exit 1\"]\n", 1)
+				"    image: nginx:1.27-alpine\n    command: [\"sh\", \"-c\", \"exit 1\"]\n    update:\n      order: stop-first\n", 1)
 			if degraded == app.manifest {
 				t.Fatal("could not inject the failing command into the manifest")
 			}
-			clearLeftoverStack(t, cl.homeDir, app.stack)
 			path := cl.homeDir + "/" + app.stack + "-degraded.yaml"
 			if err := os.WriteFile(path, []byte(degraded), 0o644); err != nil {
 				t.Fatalf("write degraded manifest: %v", err)
