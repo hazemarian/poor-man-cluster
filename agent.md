@@ -554,8 +554,10 @@ root (top-level `volumes:` map entries pass through verbatim); `depends_on`
 rendered as a plain list (stack deploy rejects the map/condition form);
 stateful-aware defaults — a service mounting volumes gets
 `update: order: stop-first` and is auto-pinned via `PinNode`/`SecretNames`/
-`ConfigNames`/`ExtraLabels` writer inputs (`ExtraLabels` stamps
-`runtime.RenderedHashLabel`); `secretExternalName`/`configExternalName`
+`ConfigNames`/`ImageResolver` writer inputs (`ImageResolver` pins image
+references to `repo:tag@sha256:<digest>`); the writer computes each service's
+`io.pmcluster.spec_hash` and stamps it as a CONTAINER label (compose
+service-level `labels:`), never in `deploy.labels`; `secretExternalName`/`configExternalName`
 (stacks) map logical names to the content-addressed swarm objects;
 `escapeCompose` doubles literal `$`. A `run_once` service with `depends_on`
 gets `restart_policy on-failure max_attempts 3` so a transient failure
@@ -569,12 +571,12 @@ webhooks; it **implements `stacks.Deployer`** and runs its methods as
 named workflows (7-step `deploy`, 4-step `rollback`, 3-step `undeploy` — via
 `internal/workflow`). `Deploy(ctx, payload)` → parse/interpolate/validate/
 BuildIR → resolve placements (`PinResolver`: per-stack `stack_pin_<stack>` →
-`storage_nodes` round-robin → `PinNode`) → `renderStamped` (render twice:
-label-free to derive the content hash, then stamped with
-`io.pmcluster.rendered_hash`) → record revision (hash EMPTY up front) →
-ensure volume dirs → `applyToSwarm` (ordered depends_on levels; single-level =
-full deploy + prune + force-update) → **stamp the rendered hash only after a
-successful apply**. `DeployAsync` is the 202 path (validation + revision
+`storage_nodes` round-robin → `PinNode`) → `renderStamped` (writer pins images
+through the per-stack digest lockfile and stamps each service's own
+`io.pmcluster.spec_hash` container label) → record revision (hash EMPTY up
+front; persist new image digests) → ensure volume dirs → `applyToSwarm`
+(ordered depends_on levels; single-level = full deploy + prune; no force
+update) → **stamp the rendered hash only after a successful apply**. `DeployAsync` is the 202 path (validation + revision
 synchronous, swarm apply detached). `app_name` conflict guard: one app name
 per `repo_url`.
 `Rollback(ctx, stack, revision)` re-translates the stored SOURCE with the
@@ -745,7 +747,8 @@ rendered_hash_stacks (rendered_hash on stack_revisions for no-op sync), 0015
 source_file, 0016 webhook_deliveries, 0017 users_last_used, 0018
 backup_filename, 0019 webhook_delivery_retries, 0020 api_key_stack, 0021
 stack_last_error, 0022 stack_status, 0023 secret_swarm_rev, 0024
-stack_failover, 0025 users_role.
+stack_failover, 0025 users_role, 0033 api_key_kind, 0034
+stack_image_digests (per-stack image digest lockfile).
 `runMigrations` applies each once (schema_version table), each in its own
 transaction.
 
@@ -857,7 +860,8 @@ DSL manifest → `pmcluster deploy m.yaml` OR `POST /api/stacks` OR webhook
 `DeployAsync` → 202, swarm apply in the background). Pipeline:
 Parse → Interpolate → Validate → BuildIR (resolves config()/config_path()/
 secret()/secret_path() refs from the swarm-first resolver) → resolve placements
-→ renderStamped (hash → `io.pmcluster.rendered_hash` label) → RecordDeploy
+→ renderStamped (pins each image via the lockfile, stamps per-service
+`io.pmcluster.spec_hash` container label) → RecordDeploy
 (revision, hash EMPTY) → ensure volume dirs → applyToSwarm (ordered
 depends_on levels; drift-prune once) → stamp the rendered hash on success.
 The translator emits compose with Traefik labels
@@ -983,7 +987,7 @@ auto-ban → forward to daemon. The console UI is served by the same process.
   DB row is the index (and holds the value for rebuild-on-missing). Platform
   stack deploys compare `store.ConfigHash(fresh render)` against
   `configs.rendered_hash` (skip when identical) AND the live swarm against
-  the `io.pmcluster.rendered_hash` label (`stackdrift.InSync`).
+  each service's `io.pmcluster.spec_hash` container label (`stackdrift.InSync`).
 - **Lint** (`pmcluster/.golangci.yml`): errcheck, govet, ineffassign,
   staticcheck, unused, misspell, gocritic, revive.
 - **Tests**: stdlib only; `httptest` for servers; e2e gated with

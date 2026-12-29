@@ -40,30 +40,28 @@ func (f *fakeClient) ServiceList(context.Context) ([]runtime.Service, error) {
 	return f.svcs, f.err
 }
 
-// freshCompose renders a minimal two-service compose carrying the rendered-hash
-// label on every service ("" hash → a label-free render that predates the
-// label).
+// freshCompose renders a minimal two-service compose carrying the per-service
+// spec-hash CONTAINER label on every service ("" hash → a render that predates
+// the label).
 func freshCompose(hash string) []byte {
 	return []byte(fmt.Sprintf(`version: "3.9"
 services:
   web:
     image: nginx
-    deploy:
-      labels:
-        io.pmcluster.rendered_hash: "%s"
+    labels:
+      io.pmcluster.spec_hash: "%s"
   worker:
     image: nginx
-    deploy:
-      labels:
-        io.pmcluster.rendered_hash: "%s"
+    labels:
+      io.pmcluster.spec_hash: "%s"
 `, hash, hash))
 }
 
 func svc(stack, name, hash string) runtime.Service {
 	return runtime.Service{
-		Name:   stack + "_" + name,
-		Stack:  stack,
-		Labels: map[string]string{runtime.RenderedHashLabel: hash},
+		Name:            stack + "_" + name,
+		Stack:           stack,
+		ContainerLabels: map[string]string{runtime.SpecHashLabel: hash},
 	}
 }
 
@@ -114,21 +112,21 @@ func TestInSync(t *testing.T) {
 			name: "partial labels drift",
 			client: &fakeClient{svcs: []runtime.Service{
 				svc(stack, "web", h),
-				{Name: stack + "_worker", Stack: stack, Labels: map[string]string{}},
+				{Name: stack + "_worker", Stack: stack, ContainerLabels: map[string]string{}},
 			}},
 			fresh:      freshCompose(h),
 			wantInSync: false,
-			wantReason: "some services are missing the rendered-hash label (partial deploy)",
+			wantReason: "some services are missing the spec-hash label (partial deploy)",
 		},
 		{
 			name: "all unlabeled drifts when render requires the label",
 			client: &fakeClient{svcs: []runtime.Service{
-				{Name: stack + "_web", Stack: stack, Labels: map[string]string{}},
-				{Name: stack + "_worker", Stack: stack, Labels: map[string]string{}},
+				{Name: stack + "_web", Stack: stack, ContainerLabels: map[string]string{}},
+				{Name: stack + "_worker", Stack: stack, ContainerLabels: map[string]string{}},
 			}},
 			fresh:      freshCompose(h),
 			wantInSync: false,
-			wantReason: "no live service carries the rendered-hash label (the labelled render was not applied)",
+			wantReason: "no live service carries the spec-hash label (the labelled render was not applied)",
 		},
 		{
 			name: "extra live service ignored",
@@ -152,8 +150,8 @@ func TestInSync(t *testing.T) {
 		{
 			name: "render predates label compares service set only",
 			client: &fakeClient{svcs: []runtime.Service{
-				{Name: stack + "_web", Stack: stack, Labels: map[string]string{}},
-				{Name: stack + "_worker", Stack: stack, Labels: map[string]string{}},
+				{Name: stack + "_web", Stack: stack, ContainerLabels: map[string]string{}},
+				{Name: stack + "_worker", Stack: stack, ContainerLabels: map[string]string{}},
 			}},
 			fresh:      freshCompose(""),
 			wantInSync: true,

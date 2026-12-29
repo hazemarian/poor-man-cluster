@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -172,39 +171,36 @@ func seedHealthySwarm(f *fakeDocker) {
 	}
 }
 
-// renderedHashLabel parses a rendered compose and returns the
-// io.pmcluster.rendered_hash label value stamped on its services ("" when the
-// render carries no label).
-func renderedHashLabel(rendered []byte) string {
+// renderedServiceHashes parses a rendered compose and returns each service's
+// io.pmcluster.spec_hash CONTAINER label (service key → hash).
+func renderedServiceHashes(rendered []byte) map[string]string {
 	var doc struct {
 		Services map[string]struct {
-			Deploy struct {
-				Labels map[string]string `json:"labels"`
-			} `json:"deploy"`
+			Labels map[string]string `json:"labels"`
 		} `json:"services"`
 	}
 	if err := yaml.Unmarshal(rendered, &doc); err != nil {
-		return ""
+		return nil
 	}
-	for _, svc := range doc.Services {
-		if h := svc.Deploy.Labels[runtime.RenderedHashLabel]; h != "" {
-			return h
+	out := make(map[string]string, len(doc.Services))
+	for name, svc := range doc.Services {
+		if h := svc.Labels[runtime.SpecHashLabel]; h != "" {
+			out[name] = h
 		}
 	}
-	return ""
+	return out
 }
 
 // stampRenderedHashLabels reads the stored rendered content for every platform
-// stack config and stamps the rendered-hash label on the matching live fake
-// services — the shape a real swarm is in after a successful deploy. Without
-// it, `cluster update`'s drift check sees zero labelled live services and
-// (correctly, per the all-unlabelled rule) treats every platform stack as
-// drift, redeploying on every no-op update.
+// stack config and stamps each service's own spec_hash container label on the
+// matching live fake services — the shape a real swarm is in after a successful
+// deploy. Without it, `cluster update`'s drift check sees zero labelled live
+// services and (correctly, per the all-unlabelled rule) treats every platform
+// stack as drift, redeploying on every no-op update.
 //
 // This helper exists for TESTS ONLY: it reconstructs the post-deploy swarm
 // state the fakeDocker does not build on its own (its DeployStack is a
-// recording no-op). It does not weaken the production rule — the production
-// rule is unchanged; the fixture is made to match reality.
+// recording no-op).
 func stampRenderedHashLabels(t *testing.T, s *store.Store, f *fakeDocker) {
 	t.Helper()
 	ctx := context.Background()
@@ -216,15 +212,15 @@ func stampRenderedHashLabels(t *testing.T, s *store.Store, f *fakeDocker) {
 			}
 			t.Fatalf("read %s-stack: %v", st, err)
 		}
-		hash := renderedHashLabel([]byte(row.RenderedContent))
-		if hash == "" {
+		hashes := renderedServiceHashes([]byte(row.RenderedContent))
+		if len(hashes) == 0 {
 			continue
 		}
-		prefix := string(st) + "_"
-		for name, svc := range f.services {
-			if strings.HasPrefix(name, prefix) {
-				svc.Labels = map[string]string{runtime.RenderedHashLabel: hash}
-				f.services[name] = svc
+		for svcName, hash := range hashes {
+			fullName := string(st) + "_" + svcName
+			if svc, ok := f.services[fullName]; ok {
+				svc.ContainerLabels = map[string]string{runtime.SpecHashLabel: hash}
+				f.services[fullName] = svc
 			}
 		}
 	}

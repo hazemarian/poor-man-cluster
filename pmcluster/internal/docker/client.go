@@ -410,23 +410,31 @@ func (r *realClient) ServiceList(ctx context.Context) ([]runtime.Service, error)
 		for k, v := range s.Spec.Labels {
 			labels[k] = v
 		}
+		var containerLabels map[string]string
+		if cs := s.Spec.TaskTemplate.ContainerSpec; cs != nil && len(cs.Labels) > 0 {
+			containerLabels = make(map[string]string, len(cs.Labels))
+			for k, v := range cs.Labels {
+				containerLabels[k] = v
+			}
+		}
 		out = append(out, runtime.Service{
-			ID:           s.ID,
-			Name:         s.Spec.Name,
-			Stack:        s.Spec.Labels[runtime.StackNamespaceLabel],
-			Replicas:     s.ServiceStatus.RunningTasks,
-			Desired:      desired,
-			Image:        image,
-			Mode:         mode,
-			RunOnce:      runOnce,
-			ImageCreated: imageCreated,
-			UpdatedAt:    s.UpdatedAt.Unix(),
-			UpdateState:  updateState,
-			UpdateError:  updateError,
-			Node:         s.Spec.Labels[runtime.NodeLabel],
-			RunningNode:  runningNode[s.ID],
-			Platform:     s.Spec.Labels[runtime.PlatformLabel] == "true",
-			Labels:       labels,
+			ID:              s.ID,
+			Name:            s.Spec.Name,
+			Stack:           s.Spec.Labels[runtime.StackNamespaceLabel],
+			Replicas:        s.ServiceStatus.RunningTasks,
+			Desired:         desired,
+			Image:           image,
+			Mode:            mode,
+			RunOnce:         runOnce,
+			ImageCreated:    imageCreated,
+			UpdatedAt:       s.UpdatedAt.Unix(),
+			UpdateState:     updateState,
+			UpdateError:     updateError,
+			Node:            s.Spec.Labels[runtime.NodeLabel],
+			RunningNode:     runningNode[s.ID],
+			Platform:        s.Spec.Labels[runtime.PlatformLabel] == "true",
+			Labels:          labels,
+			ContainerLabels: containerLabels,
 		})
 	}
 	return out, nil

@@ -2,6 +2,8 @@ package manifest
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path"
@@ -10,11 +12,20 @@ import (
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/engine"
 	engineswarm "github.com/hazemarian/poor-man-cluster/pmcluster/internal/engine/swarm"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/logging"
+	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/runtime"
 
 	"github.com/rs/zerolog"
 
 	"sigs.k8s.io/yaml"
 )
+
+// ImageResolver resolves a service's image reference to its pinned form
+// (repo:tag@sha256:<digest>). The deploy pipeline injects a lockfile-aware
+// resolver so a render is deterministic and an unchanged tag reuses its stored
+// digest. Nil disables pinning (tests and standalone renders).
+type ImageResolver interface {
+	ResolveImage(ctx context.Context, serviceName, imageRef string) (string, error)
+}
 
 // ComposeWriter renders an IR into Docker Compose v3.9 YAML — the swarm
 // backend's artifact. This is the ONLY writer today; Terraform/Helm writers
@@ -54,13 +65,9 @@ type ComposeWriter struct {
 	// mount the versioned pmcluster_otel_config_vN / pmcluster_traefik_dynamic_vN
 	// configs.
 	ConfigNames func(ctx context.Context, name string) string
-	// ExtraLabels are stamped on every service's deploy labels, after the
-	// standard and platform labels (standard keys still win on collision). The
-	// platform render path uses this to stamp runtime.RenderedHashLabel, the
-	// hash of the render, so `cluster update` can diff the live Swarm against a
-	// fresh render and detect drift the stored rendered hash cannot see.
-	// Nil (app stacks) leaves the render unchanged.
-	ExtraLabels map[string]string
+	// ImageResolver pins each service's image reference to a digest before the
+	// service block is hashed. Nil leaves image references verbatim.
+	ImageResolver ImageResolver
 
 	// Log is the sink for writer warnings (e.g. an http healthcheck omitted
 	// because no probe port is derivable). The zero value is a no-op.
@@ -119,7 +126,7 @@ func (w ComposeWriter) Write(ctx context.Context, ir *IR) ([]byte, error) {
 
 	for i := range ir.Services {
 		s := &ir.Services[i]
-		cs, err := composeServiceFromIR(s, app, privateNet, root, w.CertResolver, w.PinNode, logLevel, usePrivateNet, &usesTraefikNet, &usesMonitoringNet, w.Log)
+		cs, err := composeServiceFromIR(ctx, s, app, privateNet, root, w.CertResolver, w.PinNode, logLevel, usePrivateNet, &usesTraefikNet, &usesMonitoringNet, w.ImageResolver, w.Log)
 		if err != nil {
 			return nil, err
 		}
@@ -211,21 +218,21 @@ func (w ComposeWriter) Write(ctx context.Context, ir *IR) ([]byte, error) {
 		}
 	}
 
-	// Caller-supplied labels (the platform render path stamps the rendered-hash
-	// label here). Applied last so an explicit caller value is never clobbered
-	// by the standard/platform markers above.
-	if len(w.ExtraLabels) > 0 {
-		for _, s := range cf.Services {
-			if s.Deploy == nil {
-				s.Deploy = &composeDeploy{}
-			}
-			if s.Deploy.Labels == nil {
-				s.Deploy.Labels = map[string]string{}
-			}
-			for k, v := range w.ExtraLabels {
-				s.Deploy.Labels[k] = v
-			}
+	// Per-service identity hash: sha256 over the service's fully rendered block
+	// (image, env, command, configs, volumes, ports, resources, placement,
+	// update_config, networks, deploy/container labels, ...) EXCEPT the hash
+	// label itself, which is stamped as a CONTAINER label afterwards. This is
+	// the task-spec change signal: Docker rolls a service only when its task
+	// template changes, so an unchanged sibling is not restarted by a deploy.
+	for name, s := range cf.Services {
+		h, err := serviceSpecHash(s)
+		if err != nil {
+			return nil, fmt.Errorf("spec hash %s: %w", name, err)
 		}
+		if s.Labels == nil {
+			s.Labels = map[string]string{}
+		}
+		s.Labels[runtime.SpecHashLabel] = h
 	}
 
 	out, err := yaml.Marshal(cf)
@@ -235,24 +242,51 @@ func (w ComposeWriter) Write(ctx context.Context, ir *IR) ([]byte, error) {
 	return out, nil
 }
 
+// serviceSpecHash returns the sha256 of the service's rendered compose block.
+// The hash label is not present yet, so it is excluded by construction.
+func serviceSpecHash(cs *composeService) (string, error) {
+	// Clone without container labels so the computation never depends on any
+	// container label already present.
+	clone := *cs
+	clone.Labels = nil
+	b, err := yaml.Marshal(&clone)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:]), nil
+}
+
 // composeServiceFromIR maps one IR service to its compose block.
 func composeServiceFromIR(
+	ctx context.Context,
 	s *IRService,
 	app irApp,
 	privateNet, volumeRoot, certResolver, pinNode, logLevel string,
 	usePrivateNet bool,
 	usesTraefikNet, usesMonitoringNet *bool,
+	images ImageResolver,
 	log zerolog.Logger,
 ) (*composeService, error) {
 	volumes := relocateVolumes(volumeRoot, app.name, s.Volumes)
 	// Raw binds are emitted verbatim (never relocated) — platform services
 	// mount docker.sock, /etc/localtime, the volume root itself, etc.
 	volumes = append(volumes, s.Binds...)
+	image := s.Image
+	if images != nil && image != "" {
+		pinned, err := images.ResolveImage(ctx, s.Name, image)
+		if err != nil {
+			return nil, fmt.Errorf("service %s: image %q: %w", s.Name, image, err)
+		}
+		if pinned != "" {
+			image = pinned
+		}
+	}
 	// Every user/DSL-derived value is `$`-escaped so `docker stack deploy`'s
 	// compose interpolation cannot silently corrupt a literal `$` (e.g. a
 	// secret value `p@ss$word`). See escapeCompose.
 	cs := &composeService{
-		Image:       s.Image,
+		Image:       image,
 		Command:     escapeSlice(s.Command),
 		Entrypoint:  escapeSlice(s.Entrypoint),
 		Environment: escapeMapValues(withLogLevel(s.Env, logLevel)),

@@ -12,8 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"sigs.k8s.io/yaml"
-
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/buildinfo"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/credentials"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/runtime"
@@ -55,32 +53,20 @@ func TestUpdate_RedeploysWhenLiveServiceLabelDrifted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read backup-stack: %v", err)
 	}
-	// Recover the label the fresh render stamps from the stored render itself.
-	var doc struct {
-		Services map[string]struct {
-			Deploy struct {
-				Labels map[string]string `json:"labels"`
-			} `json:"deploy"`
-		} `json:"services"`
-	}
-	if err := yaml.Unmarshal([]byte(row.RenderedContent), &doc); err != nil {
-		t.Fatalf("parse stored render: %v", err)
-	}
-	freshHash := ""
-	for _, s := range doc.Services {
-		if h := s.Deploy.Labels[runtime.RenderedHashLabel]; h != "" {
-			freshHash = h
-		}
-	}
-	if freshHash == "" {
-		t.Fatal("stored render carries no rendered-hash label")
+	// Recover the per-service hashes the fresh render stamps from the stored
+	// render itself.
+	hashes := renderedServiceHashes([]byte(row.RenderedContent))
+	if len(hashes) == 0 {
+		t.Fatal("stored render carries no spec-hash labels")
 	}
 
-	// In sync: every live backup service carries the current label.
+	// In sync: every live backup service carries its current spec hash.
 	for name, svc := range f.services {
 		if strings.HasPrefix(name, "backup_") {
-			svc.Labels = map[string]string{runtime.RenderedHashLabel: freshHash}
-			f.services[name] = svc
+			if h, ok := hashes[strings.TrimPrefix(name, "backup_")]; ok {
+				svc.ContainerLabels = map[string]string{runtime.SpecHashLabel: h}
+				f.services[name] = svc
+			}
 		}
 	}
 	deployer := &recordingDeployer{}
@@ -94,7 +80,7 @@ func TestUpdate_RedeploysWhenLiveServiceLabelDrifted(t *testing.T) {
 
 	// Drifted: one service still carries an older render's hash.
 	svc := f.services["backup_seaweedfs"]
-	svc.Labels = map[string]string{runtime.RenderedHashLabel: "stale-from-an-older-render"}
+	svc.ContainerLabels = map[string]string{runtime.SpecHashLabel: "stale-from-an-older-render"}
 	f.services["backup_seaweedfs"] = svc
 
 	deployer2 := &recordingDeployer{}
@@ -133,24 +119,9 @@ func TestUpdate_RedeploysWhenServiceLabelMissing(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read observability-stack: %v", err)
 	}
-	var doc struct {
-		Services map[string]struct {
-			Deploy struct {
-				Labels map[string]string `json:"labels"`
-			} `json:"deploy"`
-		} `json:"services"`
-	}
-	if err := yaml.Unmarshal([]byte(row.RenderedContent), &doc); err != nil {
-		t.Fatalf("parse stored render: %v", err)
-	}
-	freshHash := ""
-	for _, s := range doc.Services {
-		if h := s.Deploy.Labels[runtime.RenderedHashLabel]; h != "" {
-			freshHash = h
-		}
-	}
-	if freshHash == "" {
-		t.Fatal("stored render carries no rendered-hash label")
+	hashes := renderedServiceHashes([]byte(row.RenderedContent))
+	if len(hashes) == 0 {
+		t.Fatal("stored render carries no spec-hash labels")
 	}
 
 	// Stamp every observability service except one: the interrupted-deploy shape.
@@ -163,9 +134,9 @@ func TestUpdate_RedeploysWhenServiceLabelMissing(t *testing.T) {
 		}
 		if unstamped == "" {
 			unstamped = name
-			svc.Labels = map[string]string{}
+			svc.ContainerLabels = map[string]string{}
 		} else {
-			svc.Labels = map[string]string{runtime.RenderedHashLabel: freshHash}
+			svc.ContainerLabels = map[string]string{runtime.SpecHashLabel: hashes[strings.TrimPrefix(name, "observability_")]}
 			stamped++
 		}
 		f.services[name] = svc

@@ -18,6 +18,8 @@ services:
     environment:
       LOG_LEVEL: warn
     image: alpine:3.19
+    labels:
+      io.pmcluster.spec_hash: 90a5d60d066fb0fe4f2c1a448694b9fe1b5eb14284f85e353691790dfd842ea2
     networks:
     - net
 version: "3.9"

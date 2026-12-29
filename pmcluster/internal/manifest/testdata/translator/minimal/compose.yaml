@@ -19,6 +19,8 @@ services:
     environment:
       LOG_LEVEL: warn
     image: busybox:latest
+    labels:
+      io.pmcluster.spec_hash: 7a099a64127223e4a746984c4e834264b5af874da6826f2356cc56a1b899c77d
     networks:
     - net
 version: "3.9"

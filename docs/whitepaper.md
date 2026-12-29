@@ -145,7 +145,7 @@ flowchart TD
 
 The invariant it encodes: a failing pass is recorded and the rest still run.
 
-Drift comes from two signals. Stored-vs-fresh: each stack stores the hash of what pmcluster last intended; a sync re-translates the stored `source_yaml` and compares, and a match means nothing to deploy. Fresh-vs-live: every service carries an `io.pmcluster.rendered_hash` label that `stackdrift.InSync` compares against the fresh render, so out-of-band service changes are re-applied although the stored hash is unchanged. The label is stamped only after a successful apply, so a failed deploy always looks drifted and is retried.
+Drift comes from two signals. Stored-vs-fresh: each stack stores the hash of what pmcluster last intended; a sync re-translates the stored `source_yaml` and compares, and a match means nothing to deploy. Fresh-vs-live: every service carries a per-service `io.pmcluster.spec_hash` container label (the hash of its rendered definition) that `stackdrift.InSync` compares against the fresh render, so out-of-band service changes are re-applied although the stored hash is unchanged. Because the label lives in the task template, an unchanged service keeps a byte-identical spec and is not restarted by a sibling's release — a deploy no longer force-updates every service of the stack. The stored revision hash is stamped only after a successful apply, so a failed deploy always looks drifted and is retried.
 
 The daemon role machine decides which node may run that loop:
 

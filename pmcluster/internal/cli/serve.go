@@ -538,6 +538,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 				Msg("placement — pinned to a node that is not in the swarm; moved to a live storage node (the data did not follow: restore it from the stack's archive)")
 		},
 	}, Log: log, BackupDir: cluster.BackupRootDir(), S3: backupS3, AppLogLevel: cluster.LoadAppLogLevel(cmd.Context(), st),
+		ImageDigests: registryDigestResolver(st, cipher),
 		// Pulls authenticate with the stored read-only PAT, applied once per
 		// deploy — before `--with-registry-auth` freezes it into each spec.
 		// The App covers clone/build/broker; it is not a pull credential.

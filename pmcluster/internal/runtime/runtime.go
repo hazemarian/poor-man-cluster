@@ -236,10 +236,16 @@ type Service struct {
 	// writer for platform stacks. The console/CLI split these from customer app
 	// services on this flag, never on a name or stack heuristic.
 	Platform bool
-	// Labels is the service's full spec label set (stack namespace, the
-	// io.pmcluster.* markers, and RenderedHashLabel). `cluster update` reads
-	// them to diff the live service against a fresh render.
+	// Labels is the service's service-level spec label set (the compose
+	// `deploy.labels` block: stack namespace, platform/version markers, ...).
+	// Container labels live in ContainerLabels.
 	Labels map[string]string
+	// ContainerLabels is the task template's container label set (the compose
+	// service-level `labels:` block → TaskSpec.ContainerSpec.Labels). This is
+	// where io.pmcluster.spec_hash lives: unlike service labels, a change here
+	// is a task-spec change, so Swarm rolls only the services whose rendered
+	// definition actually changed.
+	ContainerLabels map[string]string
 }
 
 // ServiceInspectResult is a read-only snapshot of one cluster service.
@@ -433,11 +439,15 @@ const NodeLabel = "io.pmcluster.node"
 // repeating the literal, so there is one source of truth.
 const PlatformLabel = "io.pmcluster.platform"
 
-// RenderedHashLabel is stamped on every service of a rendered compose with the
-// hash of that render (the platform render path sets it; see LoadComposeFile).
-// `cluster update` compares the label on the LIVE Swarm services against a
-// fresh render to detect drift — a manual `docker service update`, a
-// half-applied deploy, or an upgrade that skipped a service. The stored
-// rendered hash cannot see this: it only records what pmcluster last INTENDED
-// to deploy, so a drifted service would otherwise stay drifted forever.
+// RenderedHashLabel is the legacy stack-wide label. It is kept only so old
+// renders can still be recognised; new renders stamp SpecHashLabel instead.
 const RenderedHashLabel = "io.pmcluster.rendered_hash"
+
+// SpecHashLabel is stamped as a CONTAINER label (compose service-level
+// `labels:`, i.e. TaskSpec.ContainerSpec.Labels) on every rendered service with
+// the sha256 of that service's fully rendered definition. Because it lives in
+// the task template, a changed spec rolls only that service's tasks — an
+// unchanged sibling keeps a byte-identical task template and is not restarted.
+// `cluster update`/reconcile compare each live service's label against a fresh
+// render to detect drift.
+const SpecHashLabel = "io.pmcluster.spec_hash"

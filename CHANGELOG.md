@@ -7,6 +7,37 @@ docs under `docs/` describe the platform as built.
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
 
+## Unreleased — identity-based rollouts
+
+A deploy no longer restarts every service of a stack. `DeployStack` stopped calling
+`docker service update --force` on every service after `docker stack deploy`; that
+blind force-update was added only because `--resolve-image=always` ignored a
+same-tag/new-digest change, and it meant an app-only release restarted a stateful
+postgres with a stop-first outage window.
+
+- **Per-service `io.pmcluster.spec_hash` container label.** The compose writer
+  computes a sha256 over each service's fully rendered definition (pinned image,
+  resolved env, command/entrypoint, configs, volumes/binds, ports, resources,
+  restart policy, healthcheck, placement, update_config, networks, labels, user,
+  logging) and stamps it as a container label under the service-level `labels:`
+  block (Swarm `TaskSpec.ContainerSpec.Labels`). A changed task template rolls
+  only that service; an unchanged sibling stays byte-identical and is not
+  restarted. The stack-wide `io.pmcluster.rendered_hash` is no longer stamped on
+  service deploy labels; drift detection (`stackdrift.InSync`, `cluster update`,
+  `sync`) compares each live service's container `spec_hash` against a fresh
+  render. `run_once` jobs recreate naturally when their spec/image changes;
+  rerunning the same image is the explicit service restart path.
+- **Image digest pinning with a per-stack lockfile.** Each deploy resolves a
+  service's tag through the Docker Registry v2 API (Bearer/Basic auth using the
+  stored `registries` credentials) and renders the image as
+  `repo:tag@sha256:<digest>`. The resolved digest is persisted per stack/service
+  (`stack_image_digests`, migration 0034); an unchanged image reference reuses
+  it, so an upstream re-push of the same tag cannot silently roll the service.
+  A changed tag re-resolves; a resolution failure fails the deploy naming the
+  image and the reason — there is no unpinned fallback.
+- **`ForceUpdateService` remains** for explicit restart (API/CLI service
+  restart, credential rotation) only.
+
 ## v0.2.422 — the runner image is a setting, on a current base
 
 The self-hosted runner ran jobs in an older Ubuntu container, whose distro `libvips-dev` is 8.12.

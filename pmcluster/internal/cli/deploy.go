@@ -205,6 +205,7 @@ func openDeploySvc(cmd *cobra.Command) (*stacks.Service, *store.Store, func(), e
 				Msg("placement — pinned to a node that is not in the swarm; moved to a live storage node (the data did not follow)")
 		},
 	}, Stdout: cmd.OutOrStdout(), Log: log, BackupDir: cluster.BackupRootDir(), AppLogLevel: cluster.LoadAppLogLevel(context.Background(), st),
+		ImageDigests: registryDigestResolver(st, cipher),
 		// Pulls use the stored read-only PAT, applied once before the first
 		// `docker stack deploy --with-registry-auth` freezes it into a spec.
 		BeforeApply: func(ctx context.Context) { loginBeforeDeploy(ctx, st, cfg, log) },

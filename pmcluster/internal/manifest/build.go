@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/runtime"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/pkg/dsl"
 )
 
@@ -50,17 +49,11 @@ func ParseBuild(ctx context.Context, source []byte, nameOverride string, res Env
 	return app, ir, nil
 }
 
-// RenderStamped renders an IR twice — once label-free to derive the content
-// hash, then again stamped with runtime.RenderedHashLabel = hash(plain) — and
-// returns the LABELED bytes. mk builds a writer for a given extra-label set;
-// hash computes the rendered-hash label value from the label-free bytes
-// (stackdrift.ContentHash for app stacks, store.ConfigHash for platform stacks
-// — byte-identical algorithms). This is the single implementation of the
-// two-pass stamped render shared by app and platform stacks.
-func RenderStamped(ctx context.Context, ir *IR, mk func(extra map[string]string) *ComposeWriter, hash func([]byte) string) ([]byte, error) {
-	plain, err := mk(nil).Write(ctx, ir)
-	if err != nil {
-		return nil, err
-	}
-	return mk(map[string]string{runtime.RenderedHashLabel: hash(plain)}).Write(ctx, ir)
+// RenderStamped renders an IR through the compose writer, which computes and
+// stamps each service's own io.pmcluster.spec_hash container label. There is
+// no stack-wide label stamped on services: an unchanged service's rendered
+// block (and therefore its task template) stays byte-identical across deploys
+// of sibling changes. mk builds the writer wired to the render's inputs.
+func RenderStamped(ctx context.Context, ir *IR, mk func() *ComposeWriter) ([]byte, error) {
+	return mk().Write(ctx, ir)
 }

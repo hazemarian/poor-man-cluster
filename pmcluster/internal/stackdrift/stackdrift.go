@@ -1,8 +1,9 @@
 // Package stackdrift is the shared drift detector for pmcluster stacks. It
 // compares the live Swarm against a freshly rendered compose so a Swarm-side
 // change that the stored rendered hash cannot see is still caught and
-// re-applied: every service carries a content-hash label, and the control
-// loop always checks the label on the live services against the fresh render.
+// re-applied: every service carries a per-service spec-hash container label,
+// and the control loop always checks each live service's label against the
+// fresh render.
 package stackdrift
 
 import (
@@ -37,18 +38,18 @@ func ContentHash(data []byte) string {
 // Two independent signals are checked:
 //   - every service the render expects is present in the stack (detects a
 //     missing or renamed service), and
-//   - a service that carries a RenderedHashLabel whose value differs from the
-//     freshly rendered compose's label was deployed from a DIFFERENT render
-//     (detects a half-applied deploy, a skipped service, an older binary) —
-//     the exact class of drift that let that backup run without its offsite
-//     destination.
+//   - a service whose CONTAINER io.pmcluster.spec_hash label differs from the
+//     freshly rendered compose's per-service hash was deployed from a
+//     DIFFERENT rendered definition (detects a half-applied deploy, a skipped
+//     service, an older binary) — the exact class of drift that let that
+//     backup run without its offsite destination.
 //
 // Label drift is reported under two rules:
 //   - PARTIAL: some (but not all) services carry the label. The deploy was
 //     cut off mid-flight (e.g. the daemon restarted during an install), so it
 //     is drift and must be re-applied.
-//   - ALL-UNLABELLED: when the fresh compose carries a label (wantHash != "")
-//     but NO live service carries one. At these call sites InSync is only
+//   - ALL-UNLABELLED: when the fresh compose carries per-service hashes but
+//     NO live service carries one. At these call sites InSync is only
 //     consulted after the stored rendered hash already matches the fresh
 //     render — meaning a labelled render was supposedly applied. Zero labelled
 //     live services proves it was NOT actually applied (a failed deploy that
@@ -57,8 +58,8 @@ func ContentHash(data []byte) string {
 //     predates the label"), which only held when the label was first
 //     introduced, not when a labelled render was the recorded truth.
 //
-// A render with no label (wantHash == "") predates the feature, so only the
-// service set is compared and no label rule applies.
+// A render with no spec-hash label predates the feature, so only the service
+// set is compared and no label rule applies.
 //
 // Extra live services the render no longer produces are deliberately ignored —
 // `docker stack deploy` cannot remove them, so flagging them would redeploy
@@ -73,7 +74,7 @@ func InSync(ctx context.Context, d runtime.Client, stack string, freshCompose []
 	if d == nil {
 		return true, "", nil
 	}
-	want, wantHash, err := composeServiceNames(freshCompose)
+	want, err := composeServiceSpecHashes(freshCompose)
 	if err != nil {
 		return false, "", err
 	}
@@ -81,10 +82,10 @@ func InSync(ctx context.Context, d runtime.Client, stack string, freshCompose []
 	if err != nil {
 		return false, "", err
 	}
-	live := map[string]string{}
+	live := map[string]map[string]string{}
 	for _, svc := range services {
 		if svc.Stack == stack {
-			live[strings.TrimPrefix(svc.Name, stack+"_")] = svc.Labels[runtime.RenderedHashLabel]
+			live[strings.TrimPrefix(svc.Name, stack+"_")] = svc.ContainerLabels
 		}
 	}
 	if len(live) == 0 {
@@ -95,13 +96,19 @@ func InSync(ctx context.Context, d runtime.Client, stack string, freshCompose []
 	// remove a service absent from the compose (no --prune), so flagging it
 	// would re-deploy on every update forever.
 	labeled, unlabeled := 0, 0
-	for name := range want {
-		got, ok := live[name]
+	wantAnyHash := false
+	for name, wantHash := range want {
+		gotLabels, ok := live[name]
 		if !ok {
 			return false, "a required service is missing", nil
 		}
 		if wantHash == "" {
 			continue // render predates the label: only the service set is compared
+		}
+		wantAnyHash = true
+		got := ""
+		if gotLabels != nil {
+			got = gotLabels[runtime.SpecHashLabel]
 		}
 		switch {
 		case got == "":
@@ -117,39 +124,33 @@ func InSync(ctx context.Context, d runtime.Client, stack string, freshCompose []
 	// daemon restarted during an install) or a service was created by hand — so
 	// treat it as drift and re-apply.
 	if labeled > 0 && unlabeled > 0 {
-		return false, "some services are missing the rendered-hash label (partial deploy)", nil
+		return false, "some services are missing the spec-hash label (partial deploy)", nil
 	}
 	// A stack where NONE carry the label while the fresh render REQUIRES one
 	// proves the labelled render was never actually applied (a failed deploy
-	// that left the stored hash matching). This only runs when wantHash != ""
-	// — a render with no label predates the feature and is left in sync.
-	if labeled == 0 && wantHash != "" {
-		return false, "no live service carries the rendered-hash label (the labelled render was not applied)", nil
+	// that left the stored hash matching). This only runs when the render has
+	// a label — a render with no label predates the feature and is left in sync.
+	if labeled == 0 && wantAnyHash {
+		return false, "no live service carries the spec-hash label (the labelled render was not applied)", nil
 	}
 	return true, "", nil
 }
 
-// composeServiceNames parses a rendered compose file and returns its service
-// names plus the rendered-hash label stamped on each service ("" when the
-// render predates the label, in which case only the service set is compared).
-func composeServiceNames(composeYAML []byte) (map[string]struct{}, string, error) {
+// composeServiceSpecHashes parses a rendered compose file and returns each
+// service's io.pmcluster.spec_hash container label ("" when the render
+// predates the label, in which case only the service set is compared).
+func composeServiceSpecHashes(composeYAML []byte) (map[string]string, error) {
 	var doc struct {
 		Services map[string]struct {
-			Deploy struct {
-				Labels map[string]string `json:"labels"`
-			} `json:"deploy"`
+			Labels map[string]string `json:"labels"`
 		} `json:"services"`
 	}
 	if err := yaml.Unmarshal(composeYAML, &doc); err != nil {
-		return nil, "", fmt.Errorf("parse rendered compose: %w", err)
+		return nil, fmt.Errorf("parse rendered compose: %w", err)
 	}
-	names := make(map[string]struct{}, len(doc.Services))
-	hash := ""
+	out := make(map[string]string, len(doc.Services))
 	for n, svc := range doc.Services {
-		names[n] = struct{}{}
-		if hash == "" {
-			hash = svc.Deploy.Labels[runtime.RenderedHashLabel]
-		}
+		out[n] = svc.Labels[runtime.SpecHashLabel]
 	}
-	return names, hash, nil
+	return out, nil
 }

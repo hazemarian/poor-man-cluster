@@ -538,26 +538,18 @@ func LoadComposeFile(name stackName, in RenderInput) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("build %s: %w", fname, err)
 	}
-	newWriter := func(extra map[string]string) *manifest.ComposeWriter {
+	newWriter := func() *manifest.ComposeWriter {
 		return &manifest.ComposeWriter{
 			VolumeRoot:  effectiveVolumeRoot(in.VolumeRoot),
 			PinNode:     "",
 			SecretNames: platformSecretNames(in),
 			ConfigNames: platformConfigNames(in),
-			ExtraLabels: extra,
 		}
 	}
-	// Two passes over the same IR: the first is the label-free render whose
-	// hash becomes the value of runtime.RenderedHashLabel in the second pass
-	// (see manifest.RenderStamped). Deriving the label from the label-free
-	// bytes keeps it deterministic and non-circular; `cluster update` compares
-	// it against the LIVE Swarm's labels to detect drift (a manual service
-	// update, a half-applied deploy, an upgrade that skipped a service) which
-	// the stored rendered hash cannot see because that only records what
-	// pmcluster last intended to deploy.
-	renderedBytes, err := manifest.RenderStamped(context.Background(), built, newWriter, func(b []byte) string {
-		return store.ConfigHash(string(b))
-	})
+	// The writer stamps each service's own io.pmcluster.spec_hash container
+	// label; `cluster update` compares those against the LIVE Swarm's container
+	// labels to detect drift. There is no stack-wide label on services.
+	renderedBytes, err := manifest.RenderStamped(context.Background(), built, newWriter)
 	if err != nil {
 		return nil, fmt.Errorf("render %s through the DSL pipeline: %w", fname, err)
 	}

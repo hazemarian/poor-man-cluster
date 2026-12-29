@@ -104,15 +104,18 @@ func (d *dockerCLIDeployer) DeployStack(ctx context.Context, name string, compos
 	if err := d.deployStack(ctx, name, composeYAML); err != nil {
 		return err
 	}
-	if err := d.pruneStackServices(ctx, name, composeYAML); err != nil {
-		return err
-	}
-	return d.forceUpdateStackServices(ctx, name)
+	return d.pruneStackServices(ctx, name, composeYAML)
 }
 
 // deployStack runs `docker stack deploy` for the given compose (with the
-// "update out of sequence" retry). It does NOT prune or force-update —
-// those are the caller's choice (full-stack vs ordered per-level deploys).
+// "update out of sequence" retry). It does NOT prune — that is the caller's
+// choice (full-stack vs ordered per-level deploys).
+//
+// It also never force-updates services afterwards: each rendered service
+// carries its own io.pmcluster.spec_hash container label (a task-template
+// change), so Swarm rolls exactly the services whose definition changed and
+// leaves unchanged siblings (e.g. a stateful postgres) untouched. An explicit
+// restart still goes through ForceUpdateService.
 //
 // Before the deploy it recreates services whose swarm mode changed (see
 // recreateModeChanges): `docker service update` cannot change a mode, and
@@ -271,9 +274,9 @@ func firstLine(out string, err error) string {
 	return err.Error()
 }
 
-// PruneStack implements StackDeployer — drift-prune only (no deploy, no
-// force-update). Called once after an ordered per-level deploy with the
-// full stack compose so services dropped from the manifest are removed.
+// PruneStack implements StackDeployer — drift-prune only (no deploy). Called
+// once after an ordered per-level deploy with the full stack compose so
+// services dropped from the manifest are removed.
 func (d *dockerCLIDeployer) PruneStack(ctx context.Context, name string, composeYAML []byte) error {
 	return d.pruneStackServices(ctx, name, composeYAML)
 }
@@ -334,29 +337,6 @@ func pruneCandidates(stackName string, composeYAML []byte, live []string) ([]str
 	return remove, nil
 }
 
-// forceUpdateStackServices lists services belonging to a stack and
-// force-restarts them. Replicated services get `docker service update
-// --force`; run_once jobs (which become terminal after completion) get
-// removed before stack deploy so they are re-created as fresh tasks.
-func (d *dockerCLIDeployer) forceUpdateStackServices(ctx context.Context, stackName string) error {
-	listOut, err := d.docker(ctx, nil, "stack", "services",
-		"--format", "{{.Name}}", stackName)
-	if err != nil {
-		return fmt.Errorf("docker stack services %s: %s", stackName, listOut)
-	}
-
-	for _, fullName := range strings.Split(strings.TrimSpace(listOut), "\n") {
-		fullName = strings.TrimSpace(fullName)
-		if fullName == "" {
-			continue
-		}
-		if err := d.ForceUpdateService(ctx, fullName); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
 func (d *dockerCLIDeployer) RemoveStack(ctx context.Context, name string) error {
 	out, err := d.docker(ctx, nil, "stack", "rm", name)
 	if err != nil {
@@ -387,14 +367,17 @@ func transientDeployError(out string) bool {
 
 // forceUpdateRetries is how many times a single service's forced update is
 // retried when Swarm reports "update out of sequence" — a transient error
-// that occurs when `docker stack deploy` returns before the manager has
-// finished reconciling the stack's service specs, so the immediate
-// `docker service update --force` is racing an in-flight update.
+// that occurs when an explicit restart races an in-flight service update.
 const forceUpdateRetries = 5
 
 // forceUpdateBackoff is the sleep between retries.
 const forceUpdateBackoff = 500 * time.Millisecond
 
+// ForceUpdateService explicitly restarts one service (`docker service update
+// --force`). It backs the operator restart paths (API/CLI service restart,
+// credential rotation) — never the post-deploy flow: a deploy relies on the
+// per-service io.pmcluster.spec_hash container label to roll only changed
+// services.
 func (d *dockerCLIDeployer) ForceUpdateService(ctx context.Context, fullName string) error {
 	out, err := d.docker(ctx, nil, "service", "update",
 		"--force",

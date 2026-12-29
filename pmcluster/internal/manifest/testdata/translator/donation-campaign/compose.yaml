@@ -40,6 +40,8 @@ services:
       - wget -q --spider http://127.0.0.1:8080/health
       timeout: 5s
     image: ghcr.io/nextrum-sy/donation-campaign:latest
+    labels:
+      io.pmcluster.spec_hash: d1bd71eda5aac9b29219b285a90f0402175675622bc2abafb1ff9aeb18f1af17
     networks:
     - net
     - traefik-net
@@ -73,6 +75,8 @@ services:
       - pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB
       timeout: 5s
     image: postgres:14-alpine
+    labels:
+      io.pmcluster.spec_hash: b000cc86e84e3dd1d87e003be8a691c38601b61a86eb4055df2e0f4f81c414b6
     networks:
     - net
     secrets:
@@ -93,6 +97,8 @@ services:
     environment:
       LOG_LEVEL: warn
     image: ghcr.io/nextrum-sy/donation-campaign:latest
+    labels:
+      io.pmcluster.spec_hash: 54bab179965bd6b46d98fab43f717c569f132973d5e24946122bbc7fafd73ce5
     networks:
     - net
 version: "3.9"

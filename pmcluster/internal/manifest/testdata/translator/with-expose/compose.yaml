@@ -30,6 +30,8 @@ services:
     environment:
       LOG_LEVEL: warn
     image: nginx:latest
+    labels:
+      io.pmcluster.spec_hash: 693a701e874c4ef179c0bd0643473dff25bf9bd776179264473d72b43085bd98
     networks:
     - net
     - traefik-net

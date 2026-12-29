@@ -7,9 +7,7 @@ import (
 
 	"sigs.k8s.io/yaml"
 
-	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/manifest"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/runtime"
-	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/stackdrift"
 )
 
 // driftDocker is a test-local runtime.Client that only implements ServiceList
@@ -25,16 +23,14 @@ func (d *driftDocker) ServiceList(context.Context) ([]runtime.Service, error) {
 	return d.svcs, d.err
 }
 
-// renderedHashFromCompose parses a rendered compose and returns the
-// rendered-hash label value, failing the test if any service is missing the
-// label or if two services disagree.
-func renderedHashFromCompose(t *testing.T, yml []byte) string {
+// specHashesFromCompose parses a rendered compose and returns each service's
+// io.pmcluster.spec_hash CONTAINER label (the service-level `labels:` block),
+// failing the test if any service is missing the label.
+func specHashesFromCompose(t *testing.T, yml []byte) map[string]string {
 	t.Helper()
 	var doc struct {
 		Services map[string]struct {
-			Deploy struct {
-				Labels map[string]string `json:"labels"`
-			} `json:"deploy"`
+			Labels map[string]string `json:"labels"`
 		} `json:"services"`
 	}
 	if err := yaml.Unmarshal(yml, &doc); err != nil {
@@ -43,27 +39,22 @@ func renderedHashFromCompose(t *testing.T, yml []byte) string {
 	if len(doc.Services) == 0 {
 		t.Fatalf("rendered compose has no services:\n%s", yml)
 	}
-	hash := ""
-	for name, srv := range doc.Services {
-		h := srv.Deploy.Labels[runtime.RenderedHashLabel]
+	out := map[string]string{}
+	for name, svc := range doc.Services {
+		h := svc.Labels[runtime.SpecHashLabel]
 		if h == "" {
-			t.Fatalf("service %q is missing the %s label:\n%s", name, runtime.RenderedHashLabel, yml)
+			t.Fatalf("service %q is missing the %s container label:\n%s", name, runtime.SpecHashLabel, yml)
 		}
-		if hash == "" {
-			hash = h
-		}
-		if h != hash {
-			t.Fatalf("service %q carries hash %q, expected %q", name, h, hash)
-		}
+		out[name] = h
 	}
-	return hash
+	return out
 }
 
-// TestDeploy_StampsRenderedHashOnEveryService verifies the app-stack render
-// path stamps runtime.RenderedHashLabel on EVERY service, that the value
-// equals stackdrift.ContentHash of the label-free render, and that it is
-// deterministic across repeated deploys of the same manifest.
-func TestDeploy_StampsRenderedHashOnEveryService(t *testing.T) {
+// TestDeploy_StampsSpecHashOnEveryService verifies the app-stack render path
+// stamps a distinct io.pmcluster.spec_hash CONTAINER label on every service,
+// that it is deterministic across repeated deploys of the same manifest, and
+// that the legacy stack-wide label is no longer stamped in deploy.labels.
+func TestDeploy_StampsSpecHashOnEveryService(t *testing.T) {
 	s := openTestStore(t)
 	dep := &recordingDeployer{}
 	svc := newService(s, dep)
@@ -77,32 +68,34 @@ func TestDeploy_StampsRenderedHashOnEveryService(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Revision: %v", err)
 	}
-	hash := renderedHashFromCompose(t, []byte(rev.RenderedYAML))
-
-	// Re-render the same source label-free and assert the label equals its hash.
-	parsed, err := manifest.Parse([]byte(donationCampaignManifest))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
+	hashes := specHashesFromCompose(t, []byte(rev.RenderedYAML))
+	for _, name := range []string{"db", "migration", "api"} {
+		if len(hashes[name]) != 64 {
+			t.Errorf("service %q spec hash = %q, want 64 hex chars", name, hashes[name])
+		}
 	}
-	if err := manifest.Interpolate(parsed); err != nil {
-		t.Fatalf("Interpolate: %v", err)
-	}
-	if err := manifest.Validate(parsed); err != nil {
-		t.Fatalf("Validate: %v", err)
-	}
-	built, err := manifest.BuildIR(ctx, parsed, svc.Resolver)
-	if err != nil {
-		t.Fatalf("BuildIR: %v", err)
-	}
-	plain, err := svc.mkWriter(context.Background(), nil, nil).Write(ctx, built)
-	if err != nil {
-		t.Fatalf("label-free render: %v", err)
-	}
-	if got := stackdrift.ContentHash(plain); got != hash {
-		t.Errorf("stamped hash %q != stackdrift.ContentHash(label-free render) %q", hash, got)
+	if hashes["db"] == hashes["api"] || hashes["api"] == hashes["migration"] {
+		t.Errorf("distinct services share a spec hash: %v", hashes)
 	}
 
-	// Deterministic: a second deploy of the same manifest stamps the same hash.
+	// The legacy stack-wide label is no longer stamped on deploy labels.
+	var doc struct {
+		Services map[string]struct {
+			Deploy struct {
+				Labels map[string]string `json:"labels"`
+			} `json:"deploy"`
+		} `json:"services"`
+	}
+	if err := yaml.Unmarshal([]byte(rev.RenderedYAML), &doc); err != nil {
+		t.Fatalf("parse rendered compose: %v", err)
+	}
+	for name, srv := range doc.Services {
+		if _, ok := srv.Deploy.Labels[runtime.RenderedHashLabel]; ok {
+			t.Errorf("service %q still carries legacy deploy label %s", name, runtime.RenderedHashLabel)
+		}
+	}
+
+	// Deterministic on a repeat deploy of the same manifest.
 	res2, err := svc.Deploy(ctx, Payload{Manifest: donationCampaignManifest})
 	if err != nil {
 		t.Fatalf("second Deploy: %v", err)
@@ -111,17 +104,18 @@ func TestDeploy_StampsRenderedHashOnEveryService(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Revision (second): %v", err)
 	}
-	if hash2 := renderedHashFromCompose(t, []byte(rev2.RenderedYAML)); hash2 != hash {
-		t.Errorf("hash not deterministic across deploys: %q vs %q", hash, hash2)
+	hashes2 := specHashesFromCompose(t, []byte(rev2.RenderedYAML))
+	for name, h := range hashes {
+		if hashes2[name] != h {
+			t.Errorf("service %q hash not deterministic: %q vs %q", name, h, hashes2[name])
+		}
 	}
 }
 
-// TestDeploy_OrderedLevelsStampSameHashOnEveryLevel guards the critical
-// multi-level trap: every per-level (depends_on) subset compose must carry the
-// SAME rendered-hash label value computed from the FULL-stack label-free
-// render — never a per-subset hash, which would never match the full render
-// and would force a redeploy every single pass.
-func TestDeploy_OrderedLevelsStampSameHashOnEveryLevel(t *testing.T) {
+// TestDeploy_OrderedLevelsKeepPerServiceSpecHash guards the multi-level trap:
+// a per-level (depends_on) subset compose must carry each service's OWN full-
+// render hash, never a per-subset value, or drift would redeploy every pass.
+func TestDeploy_OrderedLevelsKeepPerServiceSpecHash(t *testing.T) {
 	s := openTestStore(t)
 	dep := &recordingDeployer{}
 	svc := newService(s, dep)
@@ -156,22 +150,25 @@ services:
 	if err != nil {
 		t.Fatalf("Revision: %v", err)
 	}
-	fullHash := renderedHashFromCompose(t, []byte(rev.RenderedYAML))
+	full := specHashesFromCompose(t, []byte(rev.RenderedYAML))
 
 	if len(dep.noPruneCalls) != 2 {
 		t.Fatalf("DeployStackNoPrune calls = %d, want 2", len(dep.noPruneCalls))
 	}
 	for i, call := range dep.noPruneCalls {
-		if h := renderedHashFromCompose(t, call.yaml); h != fullHash {
-			t.Errorf("depends_on level %d carries hash %q, want the FULL-stack hash %q", i, h, fullHash)
+		level := specHashesFromCompose(t, call.yaml)
+		for name, h := range level {
+			if h != full[name] {
+				t.Errorf("depends_on level %d service %q hash %q != full-stack hash %q", i, name, h, full[name])
+			}
 		}
 	}
 }
 
 // TestSync_RedeploysWhenLiveSwarmDrifted verifies Sync's live-swarm check: a
-// matching hash in the store is no longer sufficient — the live services must
-// also carry the fresh render's hash. A missing service or a stale label
-// forces a redeploy; matching labels stay a no-op.
+// matching stored hash is not sufficient — each live service's spec_hash
+// container label must match the fresh render. A missing service or a stale
+// label forces a redeploy; matching labels stay a no-op.
 func TestSync_RedeploysWhenLiveSwarmDrifted(t *testing.T) {
 	s := openTestStore(t)
 	dep := &recordingDeployer{}
@@ -186,15 +183,15 @@ func TestSync_RedeploysWhenLiveSwarmDrifted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Revision: %v", err)
 	}
-	h := renderedHashFromCompose(t, []byte(rev.RenderedYAML))
+	hashes := specHashesFromCompose(t, []byte(rev.RenderedYAML))
 
 	matching := func() []runtime.Service {
 		var out []runtime.Service
 		for _, name := range []string{"db", "migration", "api"} {
 			out = append(out, runtime.Service{
-				Name:   "donation-campaign_" + name,
-				Stack:  "donation-campaign",
-				Labels: map[string]string{runtime.RenderedHashLabel: h},
+				Name:            "donation-campaign_" + name,
+				Stack:           "donation-campaign",
+				ContainerLabels: map[string]string{runtime.SpecHashLabel: hashes[name]},
 			})
 		}
 		return out
@@ -226,16 +223,16 @@ func TestSync_RedeploysWhenLiveSwarmDrifted(t *testing.T) {
 		t.Errorf("deployer calls = %d, want 2 (redeploy on a missing service)", len(dep.calls))
 	}
 
-	// Stale label → redeploy.
+	// Stale label on one service → redeploy.
 	stale := matching()
-	stale[2].Labels = map[string]string{runtime.RenderedHashLabel: "stale-from-an-older-render"}
+	stale[2].ContainerLabels = map[string]string{runtime.SpecHashLabel: "stale-from-an-older-render"}
 	svc.Docker = &driftDocker{svcs: stale}
 	got, err = svc.Sync(ctx, "donation-campaign")
 	if err != nil {
 		t.Fatalf("Sync (stale label): %v", err)
 	}
 	if !got.Changed {
-		t.Error("Sync reported Changed=false when a live service carries a stale rendered-hash label")
+		t.Error("Sync reported Changed=false when a live service carries a stale spec-hash label")
 	}
 	if len(dep.calls) != 3 {
 		t.Errorf("deployer calls = %d, want 3 (redeploy on a stale label)", len(dep.calls))

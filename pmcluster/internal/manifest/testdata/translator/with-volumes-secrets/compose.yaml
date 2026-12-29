@@ -33,6 +33,8 @@ services:
       - vault status
       timeout: 5s
     image: vault:1.15
+    labels:
+      io.pmcluster.spec_hash: f74456c107166c13d1c96227e5837ec31648744eca712613161e3c3e1a12ecca
     networks:
     - net
     secrets:

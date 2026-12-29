@@ -25,6 +25,7 @@ import (
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/backups"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/logging"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/manifest"
+	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/registrypin"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/runtime"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/stackdrift"
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/store"
@@ -143,6 +144,10 @@ type Service struct {
 	// log_level is "debug". The zero value disables structured deploy
 	// logging (tests, legacy callers).
 	Log zerolog.Logger
+	// ImageDigests resolves each service's image tag to a registry digest for
+	// the per-stack lockfile. Nil disables digest pinning (tests/standalone
+	// callers); the CLI and daemon always wire the registry v2 resolver.
+	ImageDigests registrypin.DigestResolver
 	// BeforeApply runs once per stack deploy, immediately before the compose
 	// is applied to the swarm. The CLI uses it to apply the stored registry
 	// credential: `docker stack deploy --with-registry-auth` freezes whatever
@@ -254,9 +259,9 @@ func (s *Service) prepareConfigObjects(ctx context.Context, stack string, ir *ma
 }
 
 // mkWriter builds a ComposeWriter wired to this Service's render inputs.
-// extra labels (the rendered-hash label — see runtime.RenderedHashLabel) are
-// stamped on every service's deploy labels after the standard/platform labels.
-func (s *Service) mkWriter(ctx context.Context, prepared map[string]string, extra map[string]string) *manifest.ComposeWriter {
+// images resolves each service's image to its digest-pinned form (nil leaves
+// image references verbatim).
+func (s *Service) mkWriter(ctx context.Context, prepared map[string]string, images manifest.ImageResolver) *manifest.ComposeWriter {
 	configName := func(ctx context.Context, name string) string {
 		// A prepared entry is a config materialised with its references expanded.
 		// The fallback keeps a config that was never walked (should not happen)
@@ -267,22 +272,20 @@ func (s *Service) mkWriter(ctx context.Context, prepared map[string]string, extr
 		return s.configExternalName(ctx, name)
 	}
 	return &manifest.ComposeWriter{
-		VolumeRoot:   s.VolumeRoot,
-		CertResolver: s.CertResolver,
-		PinNode:      s.PinNode,
-		SecretNames:  s.secretExternalName,
-		ConfigNames:  configName,
-		ExtraLabels:  extra,
+		VolumeRoot:    s.VolumeRoot,
+		CertResolver:  s.CertResolver,
+		PinNode:       s.PinNode,
+		SecretNames:   s.secretExternalName,
+		ConfigNames:   configName,
+		ImageResolver: images,
 	}
 }
 
-// renderStamped renders the IR twice — once label-free to derive the content
-// hash, then again stamped with runtime.RenderedHashLabel = that hash — and
-// returns the LABELED bytes. Deriving the label from the label-free render
-// keeps it deterministic and non-circular; the deployed/stored bytes carry the
-// label so drift detection can compare the live Swarm's labels against a
-// fresh render (k8s-style: every service carries its content hash).
-func (s *Service) renderStamped(ctx context.Context, ir *manifest.IR) ([]byte, error) {
+// renderStamped renders the IR through the compose writer (which pins images
+// via the lockfile-aware resolver and stamps each service's own
+// io.pmcluster.spec_hash container label) and returns the rendered bytes plus a
+// commit callback that persists newly resolved digests to the lockfile.
+func (s *Service) renderStamped(ctx context.Context, ir *manifest.IR) ([]byte, func(context.Context) error, error) {
 	// The cluster's app_log_level is a default, so it is settled here — the
 	// one chokepoint every render path (deploy, sync, rollback, per-level
 	// subsets) passes through — and only for an IR the manifest left empty.
@@ -293,11 +296,21 @@ func (s *Service) renderStamped(ctx context.Context, ir *manifest.IR) ([]byte, e
 	}
 	prepared, err := s.prepareConfigObjects(ctx, ir.Name, ir)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return manifest.RenderStamped(ctx, ir, func(extra map[string]string) *manifest.ComposeWriter {
-		return s.mkWriter(ctx, prepared, extra)
-	}, stackdrift.ContentHash)
+	images := s.newImagePinner(ir.Name)
+	pinner, _ := images.(*imagePinner)
+	out, err := manifest.RenderStamped(ctx, ir, func() *manifest.ComposeWriter {
+		return s.mkWriter(ctx, prepared, images)
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	commit := func(context.Context) error { return nil }
+	if pinner != nil {
+		commit = pinner.Commit
+	}
+	return out, commit, nil
 }
 
 // DeployAsync validates and records the revision synchronously, then applies
@@ -382,11 +395,12 @@ func (s *Service) deployUnlocked(ctx context.Context, p Payload, async bool) (re
 	wf := workflow.NewWorkflow(out)
 
 	var (
-		app      *dsl.App
-		ir       *manifest.IR
-		rendered []byte
-		revision int64
-		steps    []string
+		app        *dsl.App
+		ir         *manifest.IR
+		rendered   []byte
+		commitPins = func(context.Context) error { return nil }
+		revision   int64
+		steps      []string
 	)
 
 	s.Log.Info().Str("source", p.File).Msg("deploy — starting pipeline")
@@ -458,12 +472,13 @@ func (s *Service) deployUnlocked(ctx context.Context, p Payload, async bool) (re
 		if err := s.resolvePlacements(ctx, app.Name, built); err != nil {
 			return fmt.Errorf("translate: %w", err)
 		}
-		y, err := s.renderStamped(ctx, built)
+		y, commit, err := s.renderStamped(ctx, built)
 		if err != nil {
 			return fmt.Errorf("translate: %w", err)
 		}
 		ir = built
 		rendered = y
+		commitPins = commit
 		return nil
 	})
 	wf.Add("Recording revision", func(ctx context.Context) error {
@@ -504,6 +519,9 @@ func (s *Service) deployUnlocked(ctx context.Context, p Payload, async bool) (re
 		}
 		if err := s.Store.RecordDeploy(ctx, rev, p.RepoURL); err != nil {
 			return fmt.Errorf("record deploy: %w", err)
+		}
+		if err := commitPins(ctx); err != nil {
+			return err
 		}
 		return nil
 	})
@@ -636,7 +654,15 @@ func (s *Service) syncUnlocked(ctx context.Context, stackName string) (*Result, 
 		err = s.resolvePlacements(ctx, stackName, built)
 	}
 	if err == nil {
-		rendered, err = s.renderStamped(ctx, built)
+		var commitPins func(context.Context) error
+		rendered, commitPins, err = s.renderStamped(ctx, built)
+		if err == nil {
+			// Persist first-time pins (e.g. lockfile introduced on an existing
+			// stack); unchanged references are a no-op.
+			if cerr := commitPins(ctx); cerr != nil {
+				return nil, cerr
+			}
+		}
 	}
 	// ONE QUESTION, ASKED THE SAME WAY THE UPGRADE PATH ASKS IT: is the LIVE swarm
 	// running what this stack would render?
@@ -711,14 +737,17 @@ func (s *Service) reconcileDeploy(ctx context.Context, stackName, sourceYAML str
 // applyToSwarm runs the ordered deploy for a translated stack: services are
 // topologically sorted into depends_on levels (manifest.ServiceLevels) and
 // deployed level-by-level, waiting for each level to become healthy before
-// the next. A single level — the common case — uses the full-stack
-// DeployStack path (deploy + drift-prune + force-update) unchanged. An
-// ordered multi-level deploy deploys each level WITHOUT pruning (a partial
-// compose must not remove not-yet-deployed siblings), then runs one
-// drift-prune pass with the full stack compose so services dropped from the
-// manifest are still removed. Startup ordering therefore lives in the
-// control plane, never in a rendered artifact — docker stack deploy parses
-// and ignores depends_on entirely.
+// the next. A single level — the common case — uses the full-stack DeployStack
+// path (deploy + drift-prune) unchanged. An ordered multi-level deploy deploys
+// each level WITHOUT pruning (a partial compose must not remove
+// not-yet-deployed siblings), then runs one drift-prune pass with the full
+// stack compose so services dropped from the manifest are still removed.
+// Startup ordering therefore lives in the control plane, never in a rendered
+// artifact — docker stack deploy parses and ignores depends_on entirely.
+//
+// Per-service identity rollouts need no force update: each service carries
+// its own io.pmcluster.spec_hash container label, so Swarm rolls only the
+// services whose task template actually changed.
 func (s *Service) applyToSwarm(ctx context.Context, app *dsl.App, ir *manifest.IR, rendered []byte, revision int64) error {
 	// One registry login per deploy, before any `docker stack deploy
 	// --with-registry-auth` runs: the credential is frozen into every service
@@ -741,27 +770,21 @@ func (s *Service) applyToSwarm(ctx context.Context, app *dsl.App, ir *manifest.I
 
 	if len(levels) <= 1 {
 		s.Log.Info().Str("app", app.Name).Strs("services", serviceNames(ir)).
-			Msg("deploy stack — single level: full docker stack deploy (deploy + prune + force-update)")
+			Msg("deploy stack — single level: full docker stack deploy (deploy + prune)")
 		s.Log.Debug().Str("app", app.Name).Strs("services", levels[0]).
 			Str("compose_yaml", string(rendered)).
-			Msg("deploy stack — single level: full docker stack deploy (deploy + prune + force-update)")
+			Msg("deploy stack — single level: full docker stack deploy (deploy + prune)")
 		if err := s.Deployer.DeployStack(ctx, app.Name, rendered); err != nil {
 			return fmt.Errorf("docker stack deploy: %w", err)
 		}
 	} else {
-		// Compute the content hash ONCE from the FULL-stack label-free render,
-		// then stamp that SAME hash on every per-level subset. A per-subset
-		// hash would never match the full-stack render, so the drift check
-		// would redeploy every single pass (an infinite redeploy loop).
 		prepared, perr := s.prepareConfigObjects(ctx, app.Name, ir)
 		if perr != nil {
 			return perr
 		}
-		plain, err := s.mkWriter(ctx, prepared, nil).Write(ctx, ir)
-		if err != nil {
-			return fmt.Errorf("render full stack for rendered hash: %w", err)
-		}
-		writer := s.mkWriter(ctx, prepared, map[string]string{runtime.RenderedHashLabel: stackdrift.ContentHash(plain)})
+		images := s.newImagePinner(app.Name)
+		pinner, _ := images.(*imagePinner)
+		writer := s.mkWriter(ctx, prepared, images)
 		for i, level := range levels {
 			levelYAML, err := writer.Write(ctx, ir.Subset(level))
 			if err != nil {
@@ -790,6 +813,11 @@ func (s *Service) applyToSwarm(ctx context.Context, app *dsl.App, ir *manifest.I
 		s.Log.Debug().Str("app", app.Name).
 			Str("compose_yaml", string(rendered)).
 			Msg("deploy stack — all levels healthy: one drift-prune pass with the full stack compose")
+		if pinner != nil {
+			if err := pinner.Commit(ctx); err != nil {
+				return err
+			}
+		}
 		if err := s.Deployer.PruneStack(ctx, app.Name, rendered); err != nil {
 			return err
 		}
@@ -1208,9 +1236,12 @@ func (s *Service) rollbackUnlocked(ctx context.Context, stackName string, source
 		if err := s.resolvePlacements(ctx, stackName, built); err != nil {
 			return fmt.Errorf("rollback source %d placement: %w", sourceRevision, err)
 		}
-		y, err := s.renderStamped(ctx, built)
+		y, commit, err := s.renderStamped(ctx, built)
 		if err != nil {
 			return fmt.Errorf("rollback source %d no longer renders: %w", sourceRevision, err)
+		}
+		if err := commit(ctx); err != nil {
+			return err
 		}
 		app = parsed
 		ir = built

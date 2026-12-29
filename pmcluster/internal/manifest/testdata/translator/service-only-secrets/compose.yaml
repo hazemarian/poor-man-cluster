@@ -45,6 +45,8 @@ services:
       - wget -q --spider http://127.0.0.1:8080/health
       timeout: 5s
     image: ghcr.io/nextrum-sy/shopapp:v20260705-test
+    labels:
+      io.pmcluster.spec_hash: 352aa3530b256c94652151d5de2a696d7f550b6e08a54b30781a04c19047030a
     networks:
     - net
     - traefik-net

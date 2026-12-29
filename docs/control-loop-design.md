@@ -41,9 +41,10 @@ Key properties:
   `stack_status`, stale rows pruned.
 - **Two drift signals.** The *stored* rendered hash (what pmcluster last
   intended) is compared against a fresh render — and when they match, the *live*
-  Swarm is still checked via the `io.pmcluster.rendered_hash` label every
-  deployed service carries: a manual `docker service update`, a half-applied
-  deploy or a wiped service re-applies even though the stored hash is unchanged.
+  Swarm is still checked via the per-service `io.pmcluster.spec_hash` container
+  label every deployed service carries: a manual `docker service update`, a
+  half-applied deploy or a wiped service re-applies even though the stored hash
+  is unchanged.
   The revision's rendered hash is stamped **only after a successful apply**, so
   a failed deploy always looks drifted to the next pass and is retried.
 - **Storage-node outage pause.** When a stack's pinned storage node is down

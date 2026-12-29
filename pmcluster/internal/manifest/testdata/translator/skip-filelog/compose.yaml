@@ -20,6 +20,8 @@ services:
     environment:
       LOG_LEVEL: warn
     image: myapp:latest
+    labels:
+      io.pmcluster.spec_hash: ba96758d6309cd30e02755496df2df95e9f0ba479defcaa3359346aa5b914a46
     networks:
     - net
 version: "3.9"

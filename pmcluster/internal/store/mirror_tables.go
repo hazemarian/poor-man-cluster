@@ -40,6 +40,9 @@ var mirroredTables = []string{
 	"stacks",
 	// After stacks: stack_revisions.stack_name is a foreign key into it.
 	"stack_revisions",
+	// Per-stack image digest lockfile (also FK to stacks). A promoted leader
+	// must keep the same pins so an unchanged tag does not re-resolve.
+	"stack_image_digests",
 	"webhook_sources",
 	"registries",
 	"cluster_settings",
