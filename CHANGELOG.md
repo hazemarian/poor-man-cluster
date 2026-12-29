@@ -3,11 +3,11 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.422**. Below v0.2.371 the file is partial:
+**Coverage:** entries are complete from **v0.2.371 through v0.2.423**. Below v0.2.371 the file is partial:
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
 
-## Unreleased — identity-based rollouts
+## v0.2.423 — identity-based rollouts
 
 A deploy no longer restarts every service of a stack. `DeployStack` stopped calling
 `docker service update --force` on every service after `docker stack deploy`; that
@@ -37,6 +37,10 @@ postgres with a stop-first outage window.
   image and the reason — there is no unpinned fallback.
 - **`ForceUpdateService` remains** for explicit restart (API/CLI service
   restart, credential rotation) only.
+- **`GET /api/stacks` lists the most recently updated stack first** (name breaks
+  ties), so the console's stacks table and API clients both see recent activity
+  at the top. The store-side read stays name-ordered; the ordering belongs to
+  the API response.
 
 ## v0.2.422 — the runner image is a setting, on a current base
 
