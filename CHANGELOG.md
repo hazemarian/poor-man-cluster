@@ -3,9 +3,17 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.423**. Below v0.2.371 the file is partial:
+**Coverage:** entries are complete from **v0.2.371 through v0.2.424**. Below v0.2.371 the file is partial:
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
+
+## v0.2.424 — stack list ordering in the store
+
+`Store.ListStacks` now returns stacks most recently updated first
+(`updated_at DESC, name ASC`), so every reader gets the same order: REST API,
+console stacks table, CLI callers and the MCP tools. The v0.2.423 API-layer
+sort is removed — ordering belongs to the store read, not the HTTP handler.
+v0.2.423 was built but never rolled out to a host; its content ships in this tag.
 
 ## v0.2.423 — identity-based rollouts
 
