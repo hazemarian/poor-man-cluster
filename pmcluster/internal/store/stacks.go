@@ -197,10 +197,13 @@ func (s *Store) Stack(ctx context.Context, name string) (*Stack, error) {
 	return &st, nil
 }
 
-// ListStacks returns every stack row, ordered by name.
+// ListStacks returns every stack row, most recently updated first
+// (updated_at DESC; name breaks ties so the order is deterministic). Ordering
+// lives here, not in a handler, so every reader — REST API, console, CLI and
+// MCP — sees the same recent-first list.
 func (s *Store) ListStacks(ctx context.Context) ([]*Stack, error) {
 	rows, err := s.conn().QueryContext(ctx,
-		`SELECT name, current_revision, repo_url, source_file, last_error, created_at, updated_at FROM stacks ORDER BY name`,
+		`SELECT name, current_revision, repo_url, source_file, last_error, created_at, updated_at FROM stacks ORDER BY updated_at DESC, name ASC`,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("query stacks: %w", err)

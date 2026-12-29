@@ -272,29 +272,36 @@ func TestGetRevision_NotFound(t *testing.T) {
 	}
 }
 
-// TestListStacks_OrderedByName inserts stacks in b, a, c order and verifies
-// ListStacks returns them in alphabetical order [a, b, c].
-func TestListStacks_OrderedByName(t *testing.T) {
+// TestListStacks_OrderedByUpdatedDesc verifies ListStacks returns the most
+// recently updated stack first, with the name breaking ties — all readers
+// (REST API, console, CLI, MCP) inherit this order from the store.
+func TestListStacks_OrderedByUpdatedDesc(t *testing.T) {
 	s := openTestStore(t)
 	ctx := context.Background()
 
-	for _, name := range []string{"bravo", "alpha", "charlie"} {
-		rev := makeRevision(name, time.Now().UnixNano()/int64(time.Millisecond), "src", "rendered")
+	for i, name := range []string{"alpha", "bravo", "charlie", "delta"} {
+		rev := makeRevision(name, int64(1000+i), "src", "rendered")
 		if err := s.RecordDeploy(ctx, rev, ""); err != nil {
 			t.Fatalf("RecordDeploy(%s): %v", name, err)
 		}
-
-		time.Sleep(2 * time.Millisecond)
+	}
+	// Pin updated_at deterministically: charlie and bravo share the newest
+	// timestamp (name breaks the tie), delta next, alpha oldest.
+	stamps := map[string]int64{"alpha": 100, "bravo": 300, "charlie": 300, "delta": 200}
+	for name, ts := range stamps {
+		if _, err := s.DB().ExecContext(ctx, `UPDATE stacks SET updated_at = ? WHERE name = ?`, ts, name); err != nil {
+			t.Fatalf("set updated_at %s: %v", name, err)
+		}
 	}
 
 	stacks, err := s.ListStacks(ctx)
 	if err != nil {
 		t.Fatalf("ListStacks: %v", err)
 	}
-	if len(stacks) != 3 {
-		t.Fatalf("len(stacks) = %d, want 3", len(stacks))
+	if len(stacks) != 4 {
+		t.Fatalf("len(stacks) = %d, want 4", len(stacks))
 	}
-	want := []string{"alpha", "bravo", "charlie"}
+	want := []string{"bravo", "charlie", "delta", "alpha"}
 	for i, st := range stacks {
 		if st.Name != want[i] {
 			t.Errorf("stacks[%d].Name = %q, want %q", i, st.Name, want[i])
