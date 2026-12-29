@@ -104,6 +104,15 @@ type Service struct {
 	// Platform agents (otel-collector, edge) use it to pace restarts.
 	RestartDelay string `json:"restart_delay,omitempty"`
 
+	// RestartMaxAttempts caps how many restarts Swarm attempts inside
+	// RestartWindow before it stops restarting the task. App services default
+	// to 5 attempts in 10m so a crash-looping container cannot churn the node
+	// forever; platform services keep Swarm's unlimited default.
+	RestartMaxAttempts int `json:"restart_max_attempts,omitempty"`
+	// RestartWindow is the time window RestartMaxAttempts counts against
+	// (a Go duration, e.g. "10m").
+	RestartWindow string `json:"restart_window,omitempty"`
+
 	// SkipFilelog excludes this service from the filelog receiver.
 	// Set true when the service sends logs directly via OTLP (gRPC/HTTP).
 	SkipFilelog bool `json:"skip_filelog,omitempty"`
@@ -279,4 +288,10 @@ type Update struct {
 	Parallelism int    `json:"parallelism,omitempty"`
 	Delay       string `json:"delay,omitempty"`
 	Order       string `json:"order,omitempty"`
+	// FailureAction is Swarm's update failure action: "rollback" (default),
+	// "pause" or "continue".
+	FailureAction string `json:"failure_action,omitempty"`
+	// Monitor is how long Swarm watches a new task before considering the
+	// rollout step successful (e.g. "30s").
+	Monitor string `json:"monitor,omitempty"`
 }

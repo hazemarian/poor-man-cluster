@@ -21,13 +21,21 @@ services:
         traefik.http.routers.donation-campaign-api.middlewares: cors-default@file
         traefik.http.routers.donation-campaign-api.rule: Host(`api.donation-campaign.example.com`)
         traefik.http.routers.donation-campaign-api.tls: "true"
+        traefik.http.services.donation-campaign-api.loadbalancer.healthcheck.interval: 10s
+        traefik.http.services.donation-campaign-api.loadbalancer.healthcheck.path: /health
+        traefik.http.services.donation-campaign-api.loadbalancer.healthcheck.scheme: http
+        traefik.http.services.donation-campaign-api.loadbalancer.healthcheck.timeout: 5s
         traefik.http.services.donation-campaign-api.loadbalancer.server.port: "8080"
         version: latest
       replicas: 2
       restart_policy:
         condition: any
+        max_attempts: 5
+        window: 10m
       update_config:
         delay: 10s
+        failure_action: rollback
+        monitor: 30s
         order: start-first
         parallelism: 1
     environment:
@@ -41,7 +49,7 @@ services:
       timeout: 5s
     image: ghcr.io/nextrum-sy/donation-campaign:latest
     labels:
-      io.pmcluster.spec_hash: d1bd71eda5aac9b29219b285a90f0402175675622bc2abafb1ff9aeb18f1af17
+      io.pmcluster.spec_hash: 3c26174e02b49e9e59efe0cedac35f6cd322d7824bf8cd3537268c2d2f965010
     networks:
     - net
     - traefik-net
@@ -59,8 +67,12 @@ services:
       replicas: 1
       restart_policy:
         condition: any
+        max_attempts: 5
+        window: 10m
       update_config:
         delay: 10s
+        failure_action: rollback
+        monitor: 30s
         order: stop-first
         parallelism: 1
     environment:
@@ -76,7 +88,7 @@ services:
       timeout: 5s
     image: postgres:14-alpine
     labels:
-      io.pmcluster.spec_hash: b000cc86e84e3dd1d87e003be8a691c38601b61a86eb4055df2e0f4f81c414b6
+      io.pmcluster.spec_hash: 74c5120f5dd618783f5ac86ea63c8066e5f9bfe1874465e59d922883db30d29e
     networks:
     - net
     secrets:

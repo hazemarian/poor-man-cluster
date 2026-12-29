@@ -95,12 +95,15 @@ type composeRestartPolicy struct {
 	Condition   string `json:"condition,omitempty"`
 	Delay       string `json:"delay,omitempty"`
 	MaxAttempts int    `json:"max_attempts,omitempty"`
+	Window      string `json:"window,omitempty"`
 }
 
 type composeUpdateConfig struct {
-	Parallelism int    `json:"parallelism,omitempty"`
-	Delay       string `json:"delay,omitempty"`
-	Order       string `json:"order,omitempty"`
+	Parallelism   int    `json:"parallelism,omitempty"`
+	Delay         string `json:"delay,omitempty"`
+	Order         string `json:"order,omitempty"`
+	FailureAction string `json:"failure_action,omitempty"`
+	Monitor       string `json:"monitor,omitempty"`
 }
 
 type composeVolume struct {

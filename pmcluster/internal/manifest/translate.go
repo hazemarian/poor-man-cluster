@@ -268,27 +268,29 @@ func translateService(ctx context.Context, app *dsl.App, name string, s *dsl.Ser
 	}
 
 	is := &IRService{
-		Name:          name,
-		Image:         s.Image,
-		Command:       s.Command,
-		Entrypoint:    s.Entrypoint,
-		Env:           env,
-		Volumes:       s.Volumes,
-		Secrets:       s.Secrets,
-		RunOnce:       s.RunOnce,
-		Placement:     s.Placement,
-		Preferences:   s.Preferences,
-		SkipFilelog:   s.SkipFilelog,
-		DependsOn:     s.DependsOn,
-		Mode:          s.Mode,
-		Restart:       s.Restart,
-		RestartDelay:  s.RestartDelay,
-		Constraints:   s.Constraints,
-		Binds:         s.Binds,
-		ExtraHosts:    s.ExtraHosts,
-		User:          s.User,
-		Labels:        s.Labels,
-		ExtraNetworks: appendDistinct(app.Networks, s.Networks...),
+		Name:               name,
+		Image:              s.Image,
+		Command:            s.Command,
+		Entrypoint:         s.Entrypoint,
+		Env:                env,
+		Volumes:            s.Volumes,
+		Secrets:            s.Secrets,
+		RunOnce:            s.RunOnce,
+		Placement:          s.Placement,
+		Preferences:        s.Preferences,
+		SkipFilelog:        s.SkipFilelog,
+		DependsOn:          s.DependsOn,
+		Mode:               s.Mode,
+		Restart:            s.Restart,
+		RestartDelay:       s.RestartDelay,
+		RestartMaxAttempts: s.RestartMaxAttempts,
+		RestartWindow:      s.RestartWindow,
+		Constraints:        s.Constraints,
+		Binds:              s.Binds,
+		ExtraHosts:         s.ExtraHosts,
+		User:               s.User,
+		Labels:             s.Labels,
+		ExtraNetworks:      appendDistinct(app.Networks, s.Networks...),
 	}
 
 	if len(s.Ports) > 0 {
@@ -370,6 +372,12 @@ func translateService(ctx context.Context, app *dsl.App, name string, s *dsl.Ser
 			}
 			if s.Update.Order != "" {
 				u.Order = s.Update.Order
+			}
+			if s.Update.FailureAction != "" {
+				u.FailureAction = s.Update.FailureAction
+			}
+			if s.Update.Monitor != "" {
+				u.Monitor = s.Update.Monitor
 			}
 			is.Update = u
 		}

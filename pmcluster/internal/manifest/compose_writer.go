@@ -94,7 +94,7 @@ func (w ComposeWriter) Write(ctx context.Context, ir *IR) ([]byte, error) {
 	usesTraefikNet := false
 	usesMonitoringNet := false
 
-	app := irApp{name: ir.Name, env: ir.Env, version: ir.Version}
+	app := irApp{name: ir.Name, env: ir.Env, version: ir.Version, platform: ir.Platform}
 
 	// Every service of an app stack is given LOG_LEVEL, so a chatty app runs
 	// at the cluster's verbosity without the manifest repeating it. The value
@@ -404,10 +404,22 @@ func relocateVolumes(root, app string, volumes []string) []string {
 // irApp is the minimal app identity the compose writer stamps onto services.
 // It is populated by TranslateWithResolver before writing.
 type irApp struct {
-	name    string
-	env     string
-	version string
+	name     string
+	env      string
+	version  string
+	platform bool
 }
+
+// Defaults for the rollout / crash-loop caps rendered into every app
+// (non-platform) service. Docker executes them natively: update_config makes a
+// failing rollout roll back to the previous spec, and restart_policy stops
+// restarting a container that cannot start instead of churning the node.
+const (
+	defaultRestartMaxAttempts  = 5
+	defaultRestartWindow       = "10m"
+	defaultUpdateFailureAction = "rollback"
+	defaultUpdateMonitor       = "30s"
+)
 
 func composeHealthcheckFromIR(s *IRService, log zerolog.Logger) *composeHealthcheck {
 	if s.Healthcheck == nil {
@@ -510,9 +522,9 @@ func composeDeployFromIR(app irApp, s *IRService, certResolver, pinNode string, 
 		// default restart policy still applies.
 		d.Mode = "global"
 		if s.Restart != "" {
-			d.RestartPolicy = &composeRestartPolicy{Condition: s.Restart, Delay: s.RestartDelay}
+			d.RestartPolicy = restartPolicy(app, s, s.Restart)
 		} else {
-			d.RestartPolicy = &composeRestartPolicy{Condition: "any", Delay: s.RestartDelay}
+			d.RestartPolicy = restartPolicy(app, s, "any")
 		}
 	default:
 		replicas := 1
@@ -523,7 +535,7 @@ func composeDeployFromIR(app irApp, s *IRService, certResolver, pinNode string, 
 		}
 		d.Replicas = &replicas
 		if s.Restart != "" {
-			d.RestartPolicy = &composeRestartPolicy{Condition: s.Restart, Delay: s.RestartDelay}
+			d.RestartPolicy = restartPolicy(app, s, s.Restart)
 		} else {
 			// "any", not "on-failure": a long-running service whose container
 			// exits cleanly (SIGTERM while its node's Docker daemon stops, a
@@ -532,7 +544,7 @@ func composeDeployFromIR(app irApp, s *IRService, certResolver, pinNode string, 
 			// service sits at 0/1 until an operator force-updates it (global
 			// services recovered from exactly this because they already used
 			// "any"; replicated ones did not).
-			d.RestartPolicy = &composeRestartPolicy{Condition: "any", Delay: s.RestartDelay}
+			d.RestartPolicy = restartPolicy(app, s, "any")
 		}
 	}
 
@@ -581,7 +593,7 @@ func composeDeployFromIR(app irApp, s *IRService, certResolver, pinNode string, 
 	}
 
 	if s.Expose != nil && s.Expose.Host != "" {
-		addTraefikLabels(d.Labels, app, s.Name, s.Expose, certResolver)
+		addTraefikLabels(d.Labels, app, s.Name, s.Expose, certResolver, s.Healthcheck)
 	}
 
 	if s.SkipFilelog {
@@ -589,6 +601,29 @@ func composeDeployFromIR(app irApp, s *IRService, certResolver, pinNode string, 
 	}
 
 	return d
+}
+
+// restartPolicy renders one service's Swarm restart policy. App (non-platform)
+// long-running services get a default retry cap (MaxAttempts inside Window):
+// Swarm otherwise retries a crashing container every ~5s forever, which is how
+// one bad config once took a 2-core node (and its pinned database) down. A
+// manifest can override the cap with restart_max_attempts / restart_window.
+func restartPolicy(app irApp, s *IRService, cond string) *composeRestartPolicy {
+	rp := &composeRestartPolicy{Condition: cond, Delay: s.RestartDelay}
+	if app.platform || s.RunOnce {
+		return rp
+	}
+	n := s.RestartMaxAttempts
+	if n == 0 {
+		n = defaultRestartMaxAttempts
+	}
+	w := s.RestartWindow
+	if w == "" {
+		w = defaultRestartWindow
+	}
+	rp.MaxAttempts = n
+	rp.Window = w
+	return rp
 }
 
 func standardLabels(app irApp, serviceName string) map[string]string {
@@ -614,11 +649,32 @@ func standardLabels(app irApp, serviceName string) map[string]string {
 // the canonical ${domain} host. Because the aliases live on foreign domains
 // the cluster-wide cors-default regex doesn't cover, aliases force a per-app
 // CORS middleware whose origin regex spans the primary host AND every alias.
-func addTraefikLabels(labels map[string]string, app irApp, serviceName string, exp *IRExpose, certResolver string) {
+func addTraefikLabels(labels map[string]string, app irApp, serviceName string, exp *IRExpose, certResolver string, hc *IRHealthcheck) {
 	scope := app.name + "-" + serviceName
 	labels["traefik.enable"] = "true"
 	labels["traefik.http.services."+scope+".loadbalancer.server.port"] = fmt.Sprintf("%d", exp.Port)
 	labels["traefik.docker.network"] = traefikNet
+	// Health-gate the router: Traefik only adds the task to the load balancer
+	// once the app's own healthcheck path answers (per-task health checks need
+	// traefik.docker.lbswarm unset, which is the default and what we emit).
+	if hc != nil && hc.Type == "http" {
+		path := hc.Path
+		if path == "" {
+			path = "/"
+		}
+		interval := hc.Interval
+		if interval == "" {
+			interval = "10s"
+		}
+		timeout := hc.Timeout
+		if timeout == "" {
+			timeout = "5s"
+		}
+		labels["traefik.http.services."+scope+".loadbalancer.healthcheck.path"] = path
+		labels["traefik.http.services."+scope+".loadbalancer.healthcheck.interval"] = interval
+		labels["traefik.http.services."+scope+".loadbalancer.healthcheck.timeout"] = timeout
+		labels["traefik.http.services."+scope+".loadbalancer.healthcheck.scheme"] = "http"
+	}
 
 	middleware := "cors-default@file"
 	aliasCORS := len(exp.Aliases) > 0 && !exp.CORSDisabled
@@ -735,9 +791,11 @@ func buildOriginRegex(exp *IRExpose) string {
 
 func translateUpdate(u *IRUpdate) *composeUpdateConfig {
 	out := &composeUpdateConfig{
-		Parallelism: 1,
-		Delay:       "10s",
-		Order:       "start-first",
+		Parallelism:   1,
+		Delay:         "10s",
+		Order:         "start-first",
+		FailureAction: defaultUpdateFailureAction,
+		Monitor:       defaultUpdateMonitor,
 	}
 	if u != nil {
 		if u.Parallelism != 0 {
@@ -745,6 +803,12 @@ func translateUpdate(u *IRUpdate) *composeUpdateConfig {
 		}
 		if u.Delay != "" {
 			out.Delay = u.Delay
+		}
+		if u.FailureAction != "" {
+			out.FailureAction = u.FailureAction
+		}
+		if u.Monitor != "" {
+			out.Monitor = u.Monitor
 		}
 		if u.Order != "" {
 			out.Order = u.Order

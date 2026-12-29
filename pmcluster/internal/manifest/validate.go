@@ -250,6 +250,18 @@ func validateService(name string, s *dsl.Service, platform bool) error {
 		if s.Update.Parallelism < 0 {
 			return fmt.Errorf("%s.update.parallelism: must be ≥ 0, got %d", prefix, s.Update.Parallelism)
 		}
+		if s.Update.FailureAction != "" && s.Update.FailureAction != "pause" && s.Update.FailureAction != "continue" && s.Update.FailureAction != "rollback" {
+			return fmt.Errorf("%s.update.failure_action: must be 'rollback', 'pause' or 'continue', got %q", prefix, s.Update.FailureAction)
+		}
+		if s.Update.Monitor != "" && !durationRe.MatchString(s.Update.Monitor) {
+			return fmt.Errorf("%s.update.monitor: invalid duration %q (e.g. 30s)", prefix, s.Update.Monitor)
+		}
+	}
+	if s.RestartMaxAttempts < 0 {
+		return fmt.Errorf("%s.restart_max_attempts: must be ≥ 0, got %d", prefix, s.RestartMaxAttempts)
+	}
+	if s.RestartWindow != "" && !durationRe.MatchString(s.RestartWindow) {
+		return fmt.Errorf("%s.restart_window: invalid duration %q (e.g. 10m)", prefix, s.RestartWindow)
 	}
 	return nil
 }

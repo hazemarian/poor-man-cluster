@@ -107,6 +107,11 @@ type IRService struct {
 	// RestartDelay is the swarm restart_policy delay (e.g. "5s").
 	RestartDelay string
 
+	// RestartMaxAttempts / RestartWindow bound the restart loop
+	// (restart_policy.max_attempts / window).
+	RestartMaxAttempts int
+	RestartWindow      string
+
 	// Constraints are RAW placement constraints appended verbatim.
 	Constraints []string
 
@@ -210,9 +215,11 @@ type IRHealthcheck struct {
 
 // IRUpdate is the rollout policy.
 type IRUpdate struct {
-	Parallelism int
-	Delay       string
-	Order       string
+	Parallelism   int
+	Delay         string
+	Order         string
+	FailureAction string
+	Monitor       string
 }
 
 // IRRestartDelay is the swarm restart_policy delay string (e.g. "5s"),

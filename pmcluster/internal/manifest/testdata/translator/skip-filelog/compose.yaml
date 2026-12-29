@@ -13,15 +13,19 @@ services:
       replicas: 1
       restart_policy:
         condition: any
+        max_attempts: 5
+        window: 10m
       update_config:
         delay: 10s
+        failure_action: rollback
+        monitor: 30s
         order: start-first
         parallelism: 1
     environment:
       LOG_LEVEL: warn
     image: myapp:latest
     labels:
-      io.pmcluster.spec_hash: ba96758d6309cd30e02755496df2df95e9f0ba479defcaa3359346aa5b914a46
+      io.pmcluster.spec_hash: 53940c6bd3bfdd635070fcc800559fd1683aa422b8147886e9bf9b9e75621eaf
     networks:
     - net
 version: "3.9"

@@ -1166,3 +1166,116 @@ func TestTranslate_ExposeExternal(t *testing.T) {
 	bad.Services["api"].Expose = &dsl.Expose{Port: 8080, Host: "api.example.com", External: 8080, Mode: "weird"}
 	mustFail(t, bad, "expose.mode:")
 }
+
+// TestUpdatePolicy_RollbackDefaults asserts the rendered update_config carries
+// Docker's native rollback policy: failure_action rollback with a monitor
+// window, start-first for stateless and stop-first for stateful, and that a
+// manifest's update block can override them.
+func TestUpdatePolicy_RollbackDefaults(t *testing.T) {
+	app := baseApp()
+	app.Services["api"].Replicas = ptr(2)
+	app.Services["db"] = &dsl.Service{Image: "postgres:14-alpine", Volumes: []string{"data:/var/lib/postgresql/data"}}
+	app.Services["custom"] = &dsl.Service{
+		Image:  "nginx:latest",
+		Update: &dsl.Update{FailureAction: "pause", Monitor: "45s", Order: "stop-first"},
+	}
+
+	_, cf := renderCompose(t, app, nil)
+
+	api := deployOf(t, cf, "api").UpdateConfig
+	if api == nil {
+		t.Fatal("api: update_config missing")
+	}
+	if api.Order != "start-first" || api.FailureAction != "rollback" || api.Monitor != "30s" || api.Parallelism != 1 {
+		t.Errorf("api update_config = %+v, want start-first/rollback/30s/1", api)
+	}
+	db := deployOf(t, cf, "db").UpdateConfig
+	if db == nil || db.Order != "stop-first" || db.FailureAction != "rollback" {
+		t.Errorf("db update_config = %+v, want stop-first/rollback", db)
+	}
+	custom := deployOf(t, cf, "custom").UpdateConfig
+	if custom == nil || custom.Order != "stop-first" || custom.FailureAction != "pause" || custom.Monitor != "45s" {
+		t.Errorf("custom update_config = %+v, want manifest override stop-first/pause/45s", custom)
+	}
+}
+
+// TestRestartPolicy_CrashLoopCap asserts app services carry a bounded restart
+// policy (max_attempts inside window), platform stacks keep Swarm's unlimited
+// default, and manifest fields override the cap.
+func TestRestartPolicy_CrashLoopCap(t *testing.T) {
+	app := baseApp()
+	app.Services["capped"] = &dsl.Service{Image: "nginx:latest", RestartMaxAttempts: 9, RestartWindow: "3m"}
+	_, cf := renderCompose(t, app, nil)
+	api := deployOf(t, cf, "api").RestartPolicy
+	if api == nil || api.Condition != "any" || api.MaxAttempts != 5 || api.Window != "10m" {
+		t.Errorf("api restart_policy = %+v, want any/5/10m", api)
+	}
+	capped := deployOf(t, cf, "capped").RestartPolicy
+	if capped == nil || capped.MaxAttempts != 9 || capped.Window != "3m" {
+		t.Errorf("capped restart_policy = %+v, want 9/3m", capped)
+	}
+
+	plat := baseApp()
+	plat.Platform = true
+	plat.Services["api"] = &dsl.Service{Image: "nginx:latest"}
+	_, cfp := renderCompose(t, plat, nil)
+	p := deployOf(t, cfp, "api").RestartPolicy
+	if p == nil || p.MaxAttempts != 0 || p.Window != "" {
+		t.Errorf("platform restart_policy = %+v, want unlimited (no max_attempts/window)", p)
+	}
+}
+
+// TestTraefikHealthcheckLabels asserts an exposed service with an http
+// healthcheck gets the Traefik load-balancer healthcheck labels built from it,
+// and a service without an http healthcheck does not.
+func TestTraefikHealthcheckLabels(t *testing.T) {
+	app := baseApp()
+	app.Services["api"] = &dsl.Service{
+		Image:       "nginx:latest",
+		Expose:      &dsl.Expose{Port: 8080, Host: "api.example.com"},
+		Healthcheck: &dsl.Healthcheck{Type: "http", Path: "/readyz"},
+	}
+	_, cf := renderCompose(t, app, nil)
+	lbl := deployOf(t, cf, "api").Labels
+	scope := "my-app-api"
+	want := map[string]string{
+		"traefik.http.services." + scope + ".loadbalancer.healthcheck.path":     "/readyz",
+		"traefik.http.services." + scope + ".loadbalancer.healthcheck.interval": "10s",
+		"traefik.http.services." + scope + ".loadbalancer.healthcheck.timeout":  "5s",
+		"traefik.http.services." + scope + ".loadbalancer.healthcheck.scheme":   "http",
+	}
+	for k, v := range want {
+		if lbl[k] != v {
+			t.Errorf("label %s = %q, want %q", k, lbl[k], v)
+		}
+	}
+
+	plain := baseApp()
+	plain.Services["api"] = &dsl.Service{
+		Image:  "nginx:latest",
+		Expose: &dsl.Expose{Port: 8080, Host: "api.example.com"},
+	}
+	_, cfp := renderCompose(t, plain, nil)
+	for k := range deployOf(t, cfp, "api").Labels {
+		if strings.Contains(k, ".loadbalancer.healthcheck.") {
+			t.Errorf("no http healthcheck, but label present: %s", k)
+		}
+	}
+}
+
+// TestValidate_RolloutFields rejects malformed values on the new rollout and
+// restart-policy fields.
+func TestValidate_RolloutFields(t *testing.T) {
+	app := baseApp()
+	app.Services["api"].Update = &dsl.Update{FailureAction: "explode"}
+	mustFail(t, app, "update.failure_action")
+	app = baseApp()
+	app.Services["api"].Update = &dsl.Update{Monitor: "soon"}
+	mustFail(t, app, "update.monitor")
+	app = baseApp()
+	app.Services["api"].RestartWindow = "forever"
+	mustFail(t, app, "restart_window")
+	app = baseApp()
+	app.Services["api"].RestartMaxAttempts = -1
+	mustFail(t, app, "restart_max_attempts")
+}

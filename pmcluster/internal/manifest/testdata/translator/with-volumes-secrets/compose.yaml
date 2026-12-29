@@ -18,8 +18,12 @@ services:
       replicas: 1
       restart_policy:
         condition: any
+        max_attempts: 5
+        window: 10m
       update_config:
         delay: 10s
+        failure_action: rollback
+        monitor: 30s
         order: stop-first
         parallelism: 1
     environment:
@@ -34,7 +38,7 @@ services:
       timeout: 5s
     image: vault:1.15
     labels:
-      io.pmcluster.spec_hash: f74456c107166c13d1c96227e5837ec31648744eca712613161e3c3e1a12ecca
+      io.pmcluster.spec_hash: 77f268ce2e0058ad96175757a0057fe1c56b15b3e69cd6dc3397f412c8dd7623
     networks:
     - net
     secrets:

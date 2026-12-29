@@ -23,15 +23,19 @@ services:
       replicas: 1
       restart_policy:
         condition: any
+        max_attempts: 5
+        window: 10m
       update_config:
         delay: 10s
+        failure_action: rollback
+        monitor: 30s
         order: start-first
         parallelism: 1
     environment:
       LOG_LEVEL: warn
     image: nginx:latest
     labels:
-      io.pmcluster.spec_hash: 693a701e874c4ef179c0bd0643473dff25bf9bd776179264473d72b43085bd98
+      io.pmcluster.spec_hash: 35dca4326d8fe1caf9aa68b6af250ee61204081c71931d9797f454232603d27c
     networks:
     - net
     - traefik-net

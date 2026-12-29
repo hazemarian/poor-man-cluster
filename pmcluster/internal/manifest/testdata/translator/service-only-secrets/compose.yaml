@@ -21,6 +21,10 @@ services:
         traefik.http.routers.shopapp-shopapp.middlewares: cors-default@file
         traefik.http.routers.shopapp-shopapp.rule: Host(`shopapp.example.com`)
         traefik.http.routers.shopapp-shopapp.tls: "true"
+        traefik.http.services.shopapp-shopapp.loadbalancer.healthcheck.interval: 10s
+        traefik.http.services.shopapp-shopapp.loadbalancer.healthcheck.path: /health
+        traefik.http.services.shopapp-shopapp.loadbalancer.healthcheck.scheme: http
+        traefik.http.services.shopapp-shopapp.loadbalancer.healthcheck.timeout: 5s
         traefik.http.services.shopapp-shopapp.loadbalancer.server.port: "8080"
         version: v20260705-test
       placement:
@@ -29,8 +33,12 @@ services:
       replicas: 1
       restart_policy:
         condition: any
+        max_attempts: 5
+        window: 10m
       update_config:
         delay: 10s
+        failure_action: rollback
+        monitor: 30s
         order: stop-first
         parallelism: 1
     environment:
@@ -46,7 +54,7 @@ services:
       timeout: 5s
     image: ghcr.io/nextrum-sy/shopapp:v20260705-test
     labels:
-      io.pmcluster.spec_hash: 352aa3530b256c94652151d5de2a696d7f550b6e08a54b30781a04c19047030a
+      io.pmcluster.spec_hash: 8845e4e29115c6ce52c973a1d4d327722cb29ddfacaf6b18060c1482077e8704
     networks:
     - net
     - traefik-net
