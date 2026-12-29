@@ -67,6 +67,14 @@ Key properties:
   it resumes automatically on the next deploy revision (recorded replicas
   restored) or when the service is already back at desired. Node-level network
   and docker watchdogs live in `pmcluster health-watch`, not here.
+- **A rolled-back rollout is not drift.** When Swarm's `failure_action: rollback`
+  has returned a service to its previous working spec, the live `spec_hash` label
+  is the OLD hash while the stored manifest renders the NEW one — ordinary drift
+  detection would re-apply the failing render every pass forever. A live service
+  whose `UpdateStatus.State` is a `rollback_*` state short-circuits drift: sync
+  returns an error (`live swarm rolled back the last rollout …`), the stack
+  records it and backs off, and its status is `error` until a new deploy revision
+  is applied.
 - **Throttled failure logging.** A permanently broken stack (a sync that fails
   every pass) is logged and recorded **once per distinct error string** (plus a
   once-per-hour WRN heartbeat) and its status is marked `error` with the parse

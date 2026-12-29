@@ -27,6 +27,13 @@ func ContentHash(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// ReasonRolledBack is InSync's reason when a live service's last rollout was
+// rolled back by Swarm (update_config failure_action: rollback). The live spec
+// is the PREVIOUS working version, so its spec_hash label will never match the
+// render that failed — re-applying that render again would just roll out, fail
+// and roll back forever. Callers must not treat this as ordinary drift.
+const ReasonRolledBack = "rollout rolled back"
+
 // InSync reports whether the live Swarm matches the freshly rendered compose
 // (platform or app stack). It is the drift detector the stored rendered hash
 // cannot provide: the DB hash records what pmcluster last INTENDED to deploy,
@@ -84,9 +91,17 @@ func InSync(ctx context.Context, d runtime.Client, stack string, freshCompose []
 	}
 	live := map[string]map[string]string{}
 	for _, svc := range services {
-		if svc.Stack == stack {
-			live[strings.TrimPrefix(svc.Name, stack+"_")] = svc.ContainerLabels
+		if svc.Stack != stack {
+			continue
 		}
+		// A service whose last rollout was rolled back by Swarm (failure_action:
+		// rollback) runs the previous spec on purpose. Its spec_hash label
+		// cannot match this render; reporting ordinary drift would make the
+		// control loop re-apply the failing render forever.
+		if strings.Contains(strings.ToLower(svc.UpdateState), "rollback") {
+			return false, ReasonRolledBack, nil
+		}
+		live[strings.TrimPrefix(svc.Name, stack+"_")] = svc.ContainerLabels
 	}
 	if len(live) == 0 {
 		return false, "absent from the swarm", nil

@@ -62,6 +62,16 @@ func loadQ(t *testing.T, r *Reconciler) map[string]QuarantineRecord {
 	return q
 }
 
+// TestServiceStatus_RolledBackIsError: a service whose last rollout Swarm
+// rolled back reads error (the previous working spec runs, but the deployed
+// intent failed).
+func TestServiceStatus_RolledBackIsError(t *testing.T) {
+	s := services.ServiceSummary{Desired: 1, Replicas: 1, UpdateState: "rollback_completed"}
+	if got := ServiceStatus(s); got != StatusError {
+		t.Errorf("ServiceStatus(rollback_completed) = %q, want %q", got, StatusError)
+	}
+}
+
 // TestQuarantine_ScalesCrashLoopAndMarksError: a service recreated >= threshold
 // times in the window while under-replicated is scaled to 0, recorded, and its
 // status flips to error in the health snapshot.

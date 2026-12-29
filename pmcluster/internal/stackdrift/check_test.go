@@ -188,3 +188,20 @@ func TestInSync_BadComposeError(t *testing.T) {
 		t.Fatal("InSync() with unparseable compose should return an error, got nil")
 	}
 }
+
+// TestInSync_RolledBack: a service whose last rollout Swarm rolled back is not
+// ordinary drift — re-applying the same render would roll out, fail and roll
+// back forever. InSync reports ReasonRolledBack so the sync caller errors and
+// backs off instead.
+func TestInSync_RolledBack(t *testing.T) {
+	web := svc("demo", "web", "old")
+	web.UpdateState = "rollback_completed"
+	c := &fakeClient{svcs: []runtime.Service{web, svc("demo", "worker", "old")}}
+	inSync, reason, err := InSync(context.Background(), c, "demo", freshCompose("new"))
+	if err != nil {
+		t.Fatalf("InSync: %v", err)
+	}
+	if inSync || reason != ReasonRolledBack {
+		t.Errorf("InSync = (%v, %q, nil), want (false, %q, nil)", inSync, reason, ReasonRolledBack)
+	}
+}

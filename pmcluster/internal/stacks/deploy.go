@@ -686,6 +686,14 @@ func (s *Service) syncUnlocked(ctx context.Context, stackName string) (*Result, 
 			// loop — treat as in sync and continue the no-op.
 			s.Log.Warn().Err(syncErr).Str("stack", stackName).
 				Msg("sync — live drift check failed, assuming in sync")
+		case !inSync && reason == stackdrift.ReasonRolledBack:
+			// Swarm rolled the last rollout back to the previous working spec.
+			// Re-applying the same render would roll out, fail, roll back again
+			// — forever. Surface it as an error so the reconciler records a
+			// stack error and backs off; a new deploy revision retries.
+			s.Log.Warn().Str("stack", stackName).
+				Msg("sync — live swarm rolled back the last rollout; not re-applying")
+			return nil, fmt.Errorf("live swarm rolled back the last rollout of %s (the previous working spec is running) — deploy a new revision to retry", stackName)
 		case !inSync:
 			s.Log.Info().Str("stack", stackName).Str("reason", reason).
 				Msg("sync — live swarm drifted, re-applying")

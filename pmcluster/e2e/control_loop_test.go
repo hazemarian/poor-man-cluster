@@ -55,14 +55,14 @@ func TestControlLoopE2E(t *testing.T) {
 
 	t.Run("the_badge_degrades_when_tasks_fail", func(t *testing.T) {
 		cl.phase(t, "loop-degraded", func(ctx context.Context, t *testing.T, app loopApp) {
-			// (3) Under-replication flips the badge to degraded (read from the DB).
-			// The image must still RESOLVE (deploys pin every tag to a registry digest
-			// at render time, so a nonexistent tag is refused before anything is
-			// applied), so the failure comes from the container itself: a command that
-			// exits 1. The update runs stop-first so the healthy old task is replaced
-			// instead of kept — Desired stays 1 while Replicas is 0. The loop converges
-			// TO this state since it is the recorded manifest, and it snapshots the
-			// live under-replication as degraded.
+			// (3) The badge turns failure-colored once the deployed state stops being
+			// healthy (read from the DB). The image must still RESOLVE (deploys pin
+			// every tag to a registry digest at render time, so a nonexistent tag is
+			// refused before anything is applied), so the failure comes from the
+			// container itself: a command that exits 1. Swarm's failure_action:
+			// rollback then returns the service to its previous working spec — the
+			// site stays up — and the reconcile loop sees the rollback_* update state
+			// and marks the stack error instead of re-applying the failing render.
 			degraded := strings.Replace(app.manifest,
 				"    image: nginx:1.27-alpine\n",
 				"    image: nginx:1.27-alpine\n    command: [\"sh\", \"-c\", \"exit 1\"]\n    update:\n      order: stop-first\n", 1)

@@ -26,6 +26,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -75,6 +76,10 @@ func completedRunOnce(s services.ServiceSummary) bool {
 // derivation the badge endpoint used before it moved to DB snapshots.
 func ServiceStatus(s services.ServiceSummary) string {
 	switch {
+	case strings.Contains(strings.ToLower(s.UpdateState), "rollback"):
+		// Swarm rolled the last rollout back (failure_action: rollback). The
+		// previous working spec is running, but the deployed intent failed.
+		return StatusError
 	case s.UpdateState == "updating":
 		return StatusInProgress
 	case s.UpdateState == "paused" && !completedRunOnce(s):

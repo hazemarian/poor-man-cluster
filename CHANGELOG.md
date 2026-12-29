@@ -18,6 +18,12 @@ worse than one that states its range.
   carry `traefik.http.services.<scope>.loadbalancer.healthcheck.{path,interval,timeout,scheme}`
   from it, so Traefik only sends traffic to tasks whose probe passes (per-task
   probes; `traefik.docker.lbswarm` stays unset).
+- **A rolled-back rollout is not drift.** When Swarm rolls a failed rollout back
+  (`failure_action: rollback`), the live `spec_hash` is the previous spec's — the
+  sync path now detects the `rollback_*` update state, returns an error and backs
+  off (stack marked `error`) instead of re-applying the failing render forever.
+  A new deploy revision retries; the service status reads `error` while its
+  previous working spec keeps serving.
 - **Default resource ceilings.** App services that declare no `resources.limits` now
   render `limits: {cpus: "1", memory: 512M}` (platform stacks and `run_once` stay
   uncapped), so a runaway container cannot consume the node.
