@@ -56,13 +56,20 @@ func TestControlLoopE2E(t *testing.T) {
 	t.Run("the_badge_degrades_when_tasks_fail", func(t *testing.T) {
 		cl.phase(t, "loop-degraded", func(ctx context.Context, t *testing.T, app loopApp) {
 			// (3) Under-replication flips the badge to degraded (read from the DB).
-			// The DESIRED state is made unhealthy by re-deploying a manifest whose image cannot be
-			// pulled (a nonexistent tag) — the new task is rejected, so Desired stays 1 while
-			// Replicas drops to 0 (scale-to-0 would make Desired=0, which derives healthy; an
-			// unsatisfiable placement would not apply either — start-first keeps the old task
-			// running at 1/1). The loop converges TO this state since it is the recorded manifest,
-			// and it snapshots the live under-replication as degraded.
-			degraded := strings.Replace(app.manifest, "nginx:1.27-alpine", "nginx:1.27-no-such-tag", 1)
+			// The image must still RESOLVE (deploys pin every tag to a registry digest
+			// at render time, so a nonexistent tag is refused before anything is
+			// applied), so the failure comes from the container itself: a command that
+			// exits 1. The stack is removed first so the degraded deploy is a fresh
+			// service with no healthy old task to keep it at 1/1 — Desired stays 1
+			// while Replicas is 0. The loop converges TO this state since it is the
+			// recorded manifest, and it snapshots the live under-replication as degraded.
+			degraded := strings.Replace(app.manifest,
+				"    image: nginx:1.27-alpine\n",
+				"    image: nginx:1.27-alpine\n    command: [\"sh\", \"-c\", \"exit 1\"]\n", 1)
+			if degraded == app.manifest {
+				t.Fatal("could not inject the failing command into the manifest")
+			}
+			clearLeftoverStack(t, cl.homeDir, app.stack)
 			path := cl.homeDir + "/" + app.stack + "-degraded.yaml"
 			if err := os.WriteFile(path, []byte(degraded), 0o644); err != nil {
 				t.Fatalf("write degraded manifest: %v", err)
@@ -71,7 +78,7 @@ func TestControlLoopE2E(t *testing.T) {
 				t.Fatalf("deploy degraded manifest exited %d:\n%s\n%s", code, out, errOut)
 			}
 			waitBadgeStatus(t, cl.base, app.stack, "degraded", "error")
-			t.Logf("badge after un-pullable image: %s degraded/error", app.stack)
+			t.Logf("badge after failing command: %s degraded/error", app.stack)
 		})
 	})
 }
