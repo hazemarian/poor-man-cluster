@@ -175,8 +175,8 @@ node's runner half:
   bookkeeping and sent in every answer; a held node removes its container and stays
   quiet until Restart clears it.
 
-**The container** (`container.go`) comes from the pinned `DefaultImage`
-(`myoung34/github-runner:2.338.2-ubuntu-jammy`, a constant rather than a setting),
+**The container** (`container.go`) comes from the `github_runner_image` setting
+(whose default is the pinned `DefaultImage`),
 with `RUNNER_SCOPE=org` — without it the image validates itself as a *repository*
 runner, finds no `REPO_URL` and exits 1 with "Invalid configuration provided for
 url" — plus `ORG_NAME`, `RUNNER_GROUP`, `RUNNER_NAME`, `LABELS=self-hosted,linux,x64,pmcluster`,

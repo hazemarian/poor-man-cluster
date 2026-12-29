@@ -176,6 +176,10 @@ func TestRunnerValuesAreValidated(t *testing.T) {
 		{cluster.SettingGitHubRunnerNodes(), "worker 1", "a space is not a hostname"},
 		{cluster.SettingGitHubRunnerMemory(), "lots", "a non-quantity memory limit"},
 		{cluster.SettingGitHubRunnerMemory(), "0", "a zero memory limit"},
+		{cluster.SettingGitHubRunnerImage(), "repo/image", "an image with no pinned tag"},
+		{cluster.SettingGitHubRunnerImage(), "repo/image:latest", "a mutable tag"},
+		{cluster.SettingGitHubRunnerImage(), "repo/image:1 --privileged", "whitespace inside a reference"},
+		{cluster.SettingGitHubRunnerImage(), "https://docker.io/repo/image:1", "a URL rather than an image reference"},
 	}
 	for _, c := range bad {
 		if _, err := l.Update(ctx, Settings{c.key: c.value}); err == nil {
@@ -188,6 +192,17 @@ func TestRunnerValuesAreValidated(t *testing.T) {
 	}
 	if got[cluster.SettingGitHubRunnerMemory()] != "4g" {
 		t.Fatalf("memory = %q", got[cluster.SettingGitHubRunnerMemory()])
+	}
+	got, err = l.Update(ctx, Settings{cluster.SettingGitHubRunnerImage(): " ghcr.io/acme/runner:2.0 "})
+	if err != nil {
+		t.Fatalf("pinned image refused: %v", err)
+	}
+	if got[cluster.SettingGitHubRunnerImage()] != "ghcr.io/acme/runner:2.0" {
+		t.Fatalf("image = %q", got[cluster.SettingGitHubRunnerImage()])
+	}
+	// Empty is the documented way to fall back to the platform's pinned default.
+	if _, err := l.Update(ctx, Settings{cluster.SettingGitHubRunnerImage(): ""}); err != nil {
+		t.Fatalf("clearing the image refused: %v", err)
 	}
 }
 
@@ -215,6 +230,9 @@ func TestRunnerSettingDefaultsAreReported(t *testing.T) {
 	}
 	if got[cluster.SettingGitHubRunnerMemory()] != cluster.DefaultGitHubRunnerMemory {
 		t.Errorf("memory default = %q, want %q", got[cluster.SettingGitHubRunnerMemory()], cluster.DefaultGitHubRunnerMemory)
+	}
+	if got[cluster.SettingGitHubRunnerImage()] != cluster.DefaultGitHubRunnerImage {
+		t.Errorf("image default = %q, want %q", got[cluster.SettingGitHubRunnerImage()], cluster.DefaultGitHubRunnerImage)
 	}
 	if got[cluster.SettingGitHubRunnerAllowManagers()] != "false" {
 		t.Errorf("allow-managers default = %q, want false", got[cluster.SettingGitHubRunnerAllowManagers()])

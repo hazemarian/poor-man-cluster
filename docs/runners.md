@@ -20,6 +20,7 @@ PAT](#why-the-app-not-a-pat) below.
 | `github_runner_socket_proxy` | `true` | route the runner's docker access through the daemon's filtered socket |
 | `github_runner_socket_path` | `/run/pmcluster/docker.sock` | where that socket listens on every node |
 | `github_runner_memory` | `2560m` | the DEFAULT per-container memory limit (a Docker quantity: `2560m`, `3g`). `2560m` completed a `govulncheck` run on real hardware; at `1500m` the runner was OOM-killed mid-job. A cap above **70 %** of the target node's RAM is **refused** — see [A runner that cannot fit the node](#a-runner-that-cannot-fit-the-node) |
+| `github_runner_image` | pinned default (`internal/runners.DefaultImage`) | the container image runner jobs run in. Must be a pinned tag or digest; `:latest` is refused. Empty uses the default; the value travels to each node inside its runner assignment, and a node applies a change when it starts its next runner container |
 | `github_runner_node_memory` | unset | per-node overrides, `host=cap,host=cap`. A named worker uses its own cap; every other node keeps the default. Resolved in exactly one place (`Config.CapFor`), so the assignment payload, the memory-fit refusal, `doctor` and the console row cannot disagree |
 | `github_runner_allow_leader` | `false` | allow a runner on a single-node cluster, where the only node is the leader |
 | `github_runner_assignment_interval` | `60` | seconds between a node's polls of the leader for its runner assignment. The settings surface **refuses** anything outside 10–3600 (a stored value that no longer parses is read as the default, and a stored number outside the range is clamped, so a bad row cannot turn the poll off or hammer the leader); below ten would spend the leader's GitHub quota, above an hour leaves an assignment stale. The leader sends the value inside every answer, because a worker cannot read the setting itself |
@@ -44,7 +45,8 @@ pmcluster setup \
 
 The remaining runner flags are `--github-runner-group`,
 `--github-runner-socket-proxy`, `--github-runner-socket-path`,
-`--github-runner-memory`, `--github-runner-allow-leader` and
+`--github-runner-memory`, `--github-runner-image`,
+`--github-runner-allow-leader` and
 `--github-runner-assignment-interval`. Setup **refuses** to enable runners
 without a stored App, an org, and at least one worker hostname, and its error
 names what is missing and how to supply it. The App flags may be passed in the
@@ -114,7 +116,7 @@ The answer is the resolved spec, not a settings dump:
 
 ```json
 {"node":"node-6-w","enabled":true,"org":"acme","group":"pmcluster",
- "socket_proxy":true,"socket_path":"/run/pmcluster/docker.sock","memory":"2560m",
+ "memory":"2560m","image":"registry/image:tag",
  "mode":"ephemeral","labels":"self-hosted,linux,x64,pmcluster",
  "interval_seconds":60,"reason":"selected as a runner node","held":false,
  "registration_token":"…","registration_token_expires_at":1700003600,
@@ -411,7 +413,8 @@ caches it can invalidate.
    `all`-visible group and any selected manager.
 2. **Register.** The LEADER mints the org registration token (it is the only side
    that holds the App) and puts it in the node's assignment; the node starts a local
-   container from the pinned image with `RUNNER_SCOPE=org`, `ORG_NAME`,
+   container from the configured runner image (`github_runner_image`, or the
+   platform's pinned default) with `RUNNER_SCOPE=org`, `ORG_NAME`,
    `RUNNER_GROUP`, `EPHEMERAL=true`, labels
    `self-hosted,linux,x64,pmcluster`, the memory limit and the filtered socket. The
    token is single-use, lives one hour, and is **never persisted** — not on the
@@ -631,10 +634,13 @@ ENABLED/DISABLED first:
 
 ## What is not built
 
-- The runner image is pinned (`myoung34/github-runner:2.338.2-ubuntu-jammy`,
-  `internal/runners.DefaultImage`) rather than a setting: an arbitrary image here
-  would run with access to a docker daemon, and `latest` would let an upstream
-  push change what runs on the host. The container is started with
+- The runner image is a cluster setting (`github_runner_image`), not an arbitrary
+  string: the default is a pinned upstream tag (`internal/runners.DefaultImage`),
+  a value must be a pinned Docker reference (tag or digest; `:latest` is refused),
+  and it travels to each node in the runner assignment. It is editable from the
+  settings surface because the runner container runs with the job's docker
+  daemon, so changing it is an operator decision — prefer a pinned tag tied to a
+  runner and distribution version. The container is started with
   `RUNNER_SCOPE=org`; without it the image validates itself as a **repository**
   runner, finds no `REPO_URL` and exits 1 with *"Invalid configuration provided
   for url"* — a crash loop that names nothing relevant.

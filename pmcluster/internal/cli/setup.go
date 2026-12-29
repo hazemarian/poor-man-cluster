@@ -53,7 +53,7 @@ answers into the store settings:
   - Self-hosted GitHub Actions runners (off by default): --github-runners-enabled,
     --github-runner-org, --github-runner-group, --github-runner-nodes,
     --github-runner-node-memory, --github-runner-socket-proxy,
-    --github-runner-socket-path, --github-runner-memory,
+    --github-runner-socket-path, --github-runner-memory, --github-runner-image,
     --github-runner-allow-leader, --github-runner-assignment-interval. Enabling
     is REFUSED unless an App is stored (flags above or an earlier run), an
     organisation is named and at least one WORKER hostname is listed; the error
@@ -121,6 +121,7 @@ func init() {
 	setupCmd.Flags().String("github-runner-nodes", "", "comma-separated WORKER hostnames that may run a runner; managers are refused (default: $PMCLUSTER_GITHUB_RUNNER_NODES)")
 	setupCmd.Flags().Bool("github-runner-socket-proxy", true, "route a runner's docker access through the daemon's filtered socket instead of /var/run/docker.sock")
 	setupCmd.Flags().String("github-runner-memory", "", "memory limit per runner container (default 2560m)")
+	setupCmd.Flags().String("github-runner-image", "", "container image for runner jobs (default: the platform's pinned image; pin a tag or digest, never :latest) (default: $PMCLUSTER_GITHUB_RUNNER_IMAGE)")
 	setupCmd.Flags().String("github-runner-node-memory", "", "per-node memory cap overrides, host=cap,host=cap (e.g. node-3-w=1200m,node-6-w=2560m); a node without one uses --github-runner-memory (default: $PMCLUSTER_GITHUB_RUNNER_NODE_MEMORY)")
 	setupCmd.Flags().Bool("github-runner-allow-leader", false, "allow runner containers on the leader (single-node clusters only; default: off the leader)")
 	setupCmd.Flags().String("github-runner-assignment-interval", "", "seconds between a node's polls of the leader for its runner assignment, 10-3600 (default 60)")
@@ -191,6 +192,7 @@ type setupAnswers struct {
 	GitHubRunnerGroup       string
 	GitHubRunnerNodes       string
 	GitHubRunnerMemory      string
+	GitHubRunnerImage       string
 	GitHubRunnerNodeMemory  string
 	GitHubRunnerAllowLeader bool
 	// GitHubRunnerAssignmentInterval is a string here (not int) so "unset"
@@ -367,6 +369,8 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 				strconv.Itoa(cluster.LoadGitHubRunnerAssignmentInterval(ctx, st)))
 			a.GitHubRunnerMemory = ask(r, out, "Memory limit per runner",
 				cluster.LoadGitHubRunnerMemory(ctx, st))
+			a.GitHubRunnerImage = ask(r, out, "Container image for runner jobs (pin a tag; never :latest)",
+				cluster.LoadGitHubRunnerImage(ctx, st))
 			a.GitHubRunnerNodeMemory = ask(r, out, "Per-node memory caps, host=cap,host=cap (blank: every node uses the limit above)",
 				cluster.LoadGitHubRunnerNodeMemory(ctx, st))
 			a.GitHubRunnerAllowLeader = askYesNo(r, out,
@@ -453,6 +457,7 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 		a.GitHubRunnerGroup, _ = cmd.Flags().GetString("github-runner-group")
 		a.GitHubRunnerNodes, _ = cmd.Flags().GetString("github-runner-nodes")
 		a.GitHubRunnerMemory, _ = cmd.Flags().GetString("github-runner-memory")
+		a.GitHubRunnerImage, _ = cmd.Flags().GetString("github-runner-image")
 		a.GitHubRunnerNodeMemory, _ = cmd.Flags().GetString("github-runner-node-memory")
 		a.GitHubRunnerAllowLeader, _ = cmd.Flags().GetBool("github-runner-allow-leader")
 		a.GitHubRunnerAssignmentInterval, _ = cmd.Flags().GetString("github-runner-assignment-interval")
@@ -478,6 +483,11 @@ func runSetup(cmd *cobra.Command, _ []string) error {
 		if !cmd.Flags().Changed("github-runner-node-memory") {
 			if v := os.Getenv("PMCLUSTER_GITHUB_RUNNER_NODE_MEMORY"); v != "" {
 				a.GitHubRunnerNodeMemory = v
+			}
+		}
+		if !cmd.Flags().Changed("github-runner-image") {
+			if v := os.Getenv("PMCLUSTER_GITHUB_RUNNER_IMAGE"); v != "" {
+				a.GitHubRunnerImage = v
 			}
 		}
 		if v := os.Getenv("PMCLUSTER_STORAGE_MODE"); v != "" && !cmd.Flags().Changed("storage-mode") {
@@ -777,6 +787,11 @@ func validateRunnerSetup(ctx context.Context, st *store.Store, a setupAnswers, o
 			return fmt.Errorf("github-runner-memory: %w", err)
 		}
 	}
+	if v := strings.TrimSpace(a.GitHubRunnerImage); v != "" {
+		if err := runners.ValidateImage(v); err != nil {
+			return fmt.Errorf("github-runner-image: %w", err)
+		}
+	}
 	// The per-node overrides are validated here for the same reason the socket
 	// path and interval are: setup writes settings DIRECTLY (it does not go
 	// through the settings surface's allowlist), so a bad quantity would
@@ -948,6 +963,7 @@ func runnerSettings(a setupAnswers) map[string]string {
 		cluster.SettingGitHubRunnerNodes():              nodes,
 		cluster.SettingGitHubRunnerNodeMemory():         nodeMemory,
 		cluster.SettingGitHubRunnerMemory():             strings.TrimSpace(a.GitHubRunnerMemory),
+		cluster.SettingGitHubRunnerImage():              strings.TrimSpace(a.GitHubRunnerImage),
 		cluster.SettingGitHubRunnerAllowLeader():        boolSetting(a.GitHubRunnerAllowLeader),
 		cluster.SettingGitHubRunnerAssignmentInterval(): strings.TrimSpace(a.GitHubRunnerAssignmentInterval),
 	}

@@ -85,6 +85,10 @@ type Assignment struct {
 	// on the leader: a worker that chose for itself would make "what does a job
 	// get?" depend on which machine picked up the job.
 	Memory string `json:"memory"`
+	// Image is the container image for the runner container. Resolved on the
+	// leader from github_runner_image and carried here because a worker cannot
+	// read cluster settings.
+	Image  string `json:"image"`
 	Mode   string `json:"mode"`
 	Labels string `json:"labels"`
 	// IntervalSeconds is how long the node should wait before asking again. It
@@ -127,7 +131,7 @@ func (a Assignment) Config(node string) Config {
 		Group:   a.Group,
 		Memory:  a.Memory,
 		Node:    node,
-		Image:   DefaultImage,
+		Image:   a.Image,
 	}
 }
 
@@ -200,6 +204,10 @@ func ResolveAssignment(cfg Config, nodes []runtime.Node, node string) (Assignmen
 	// caller passing a different node than cfg.Node would otherwise get "not
 	// selected" for a node that IS selected.
 	cfg.Node = node
+	image := strings.TrimSpace(cfg.Image)
+	if image == "" {
+		image = DefaultImage
+	}
 	a := Assignment{
 		Node:              node,
 		Org:               cfg.Org,
@@ -210,6 +218,7 @@ func ResolveAssignment(cfg Config, nodes []runtime.Node, node string) (Assignmen
 		// leader sent the cluster default the node would start the container
 		// with a cap the leader had just refused.
 		Memory:          cfg.CapFor(node),
+		Image:           image,
 		Mode:            ModeEphemeral,
 		Labels:          Labels,
 		IntervalSeconds: cfg.IntervalSeconds,

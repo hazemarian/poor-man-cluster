@@ -501,6 +501,7 @@ var clusterSettingKeys = []string{
 	// gets a daemon of its own (see docs/runners.md); a panel that offers a choice would
 	// be describing an arrangement the platform no longer has.
 	"github_runner_memory",
+	"github_runner_image",
 	"github_runner_allow_managers",
 }
 

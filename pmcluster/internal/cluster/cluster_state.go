@@ -178,6 +178,15 @@ const (
 	// shared cap fits one node and is permission to OOM the other.
 	settingGitHubRunnerMemory = "github_runner_memory"
 
+	// settingGitHubRunnerImage is the container image a runner job runs in.
+	// Empty uses DefaultGitHubRunnerImage. A value is a pinned Docker
+	// reference (tag or digest; :latest is refused) and travels to each node
+	// inside its runner assignment, because a worker cannot read cluster
+	// settings. The default lives in code; an operator changes the job base
+	// distribution or runner version from settings, the console or setup,
+	// with no release.
+	settingGitHubRunnerImage = "github_runner_image"
+
 	// settingGitHubRunnerNodeMemory overrides the memory cap for individual
 	// runner nodes: `host=cap,host=cap` (e.g. node-3-w=1200m,
 	// node-6-w=2560m). A node with no entry keeps
@@ -367,6 +376,33 @@ const DefaultGitHubRunnerMemory = "2560m"
 // github_runner_group is unset. Named after the platform so an operator can see
 // at a glance which group its runners live in.
 const DefaultGitHubRunnerGroup = "pmcluster"
+
+// DefaultGitHubRunnerImage is the runner image when github_runner_image is
+// unset. The tag pins both the Actions runner version and the base
+// distribution the job container runs; keep it on a current Ubuntu so jobs can
+// install the distro packages their workflows expect (libvips for cgo photo
+// builds is the one that bit aarma). The docs point at this setting rather
+// than repeating the tag, so moving the base is a one-line change plus a new
+// release.
+const DefaultGitHubRunnerImage = "myoung34/github-runner:2.338.2-ubuntu-noble"
+
+// SettingGitHubRunnerImage is the setting key.
+func SettingGitHubRunnerImage() string { return settingGitHubRunnerImage }
+
+// LoadGitHubRunnerImage returns the persisted runner image, falling back to
+// DefaultGitHubRunnerImage when unset or blank. The caller validates a stored
+// value at write time; the loader leaves a hand-edited row as written, so a
+// bad image surfaces as a docker error instead of silently running something
+// else.
+func LoadGitHubRunnerImage(ctx context.Context, st *store.Store) string {
+	if st == nil {
+		return DefaultGitHubRunnerImage
+	}
+	if v := strings.TrimSpace(st.SettingDefault(ctx, settingGitHubRunnerImage, "")); v != "" {
+		return v
+	}
+	return DefaultGitHubRunnerImage
+}
 
 // LoadGitHubRunnerGroup returns the persisted runner group, falling back to
 // DefaultGitHubRunnerGroup when unset or blank.

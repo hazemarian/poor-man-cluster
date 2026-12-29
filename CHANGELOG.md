@@ -3,9 +3,28 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.421**. Below v0.2.371 the file is partial:
+**Coverage:** entries are complete from **v0.2.371 through v0.2.422**. Below v0.2.371 the file is partial:
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
+
+## v0.2.422 — the runner image is a setting, on a current base
+
+The self-hosted runner ran jobs in an older Ubuntu container, whose distro `libvips-dev` is 8.12.
+`aarma`'s photo pipeline links govips v2.18, which references `VipsTextWrap`; against 8.12 the `libvips`
+build tag fails to compile and the fallback has no photo pipeline at all, so `seed --photos` and the e2e
+photo suite fail with "photo: libvips support is not built in". A job container cannot upgrade itself:
+it is ephemeral, and the distro release is what is old. The image was also a constant in the binary, so
+even an operator who knew the right tag needed a platform release to change it.
+
+- **`github_runner_image` is a cluster setting.** The default is the pinned `internal/runners.DefaultImage`,
+  now on a current Ubuntu base whose `libvips-dev` is 8.15.1 — enough for the cgo photo pipeline and the
+  e2e suite. A value must be a pinned Docker reference (a tag or digest; `:latest` is refused), and is
+  editable from the console's CI runners settings, `pmcluster cluster settings set github_runner_image=…`,
+  or `pmcluster setup --github-runner-image` / `PMCLUSTER_GITHUB_RUNNER_IMAGE`. The leader carries the
+  resolved image in every runner assignment; a node applies a change when it starts its next runner
+  container.
+- **The docs name the setting and the default constant, not the base tag**, so moving the default is one
+  constant change and the prose cannot go stale.
 
 ## v0.2.421 — the webhook URL names the host that serves it
 

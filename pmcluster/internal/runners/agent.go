@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -286,11 +287,15 @@ func (a *Agent) Apply(ctx context.Context, as Assignment) (Result, error) {
 		return res, err
 	}
 
+	image := strings.TrimSpace(as.Image)
+	if image == "" {
+		image = DefaultImage
+	}
 	spec := Spec{
 		Org:        as.Org,
 		Group:      as.Group,
 		RunnerName: name,
-		Image:      DefaultImage,
+		Image:      image,
 		Memory:     as.Memory,
 		Token:      as.RegistrationToken,
 	}

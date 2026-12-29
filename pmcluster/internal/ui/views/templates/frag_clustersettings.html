@@ -150,6 +150,11 @@
         <input id="cs-runner-memory" class="finput mono" type="text" name="github_runner_memory" dir="ltr" autocomplete="off" spellcheck="false" value="{{index .Settings "github_runner_memory"}}" placeholder="2560m">
         <span class="hint">{{T "clustersettings.runner_memory_hint"}}</span>
       </div>
+      <div class="field">
+        <label for="cs-runner-image">{{T "clustersettings.runner_image"}}</label>
+        <input id="cs-runner-image" class="finput mono" type="text" name="github_runner_image" dir="ltr" autocomplete="off" spellcheck="false" value="{{index .Settings "github_runner_image"}}" placeholder="repo/image:tag">
+        <span class="hint">{{T "clustersettings.runner_image_hint"}}</span>
+      </div>
     </div>
 
     {{/* A statement, not a switch: how a job reaches docker is not an operator's

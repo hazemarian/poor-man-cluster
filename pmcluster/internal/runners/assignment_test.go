@@ -120,7 +120,7 @@ func TestResolveAssignmentMatchesTheReconcileRules(t *testing.T) {
 // there is nothing for the leader to decide and nothing for the worker to obey.
 var assignmentKeys = []string{
 	"enabled",
-	"group", "held", "interval_seconds", "issued_at", "labels", "memory",
+	"group", "held", "image", "interval_seconds", "issued_at", "labels", "memory",
 	"mode", "node", "node_docker_restart", "org", "reason", "refused", "registration_token",
 	"registration_token_expires_at",
 }

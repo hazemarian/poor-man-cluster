@@ -55,16 +55,20 @@ import (
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/store"
 )
 
-// DefaultImage is the runner image. It reads ORG_NAME / RUNNER_GROUP /
-// RUNNER_TOKEN / RUNNER_NAME / LABELS / EPHEMERAL from the environment, which is
-// the contract the rendered stack relies on. Overridable per cluster only by
-// changing this constant — deliberately not a setting: an arbitrary image here
-// would run with the host's docker socket, so it is not an operator-editable
-// knob.
+// DefaultImage is the default runner image (github_runner_image unset). It
+// reads ORG_NAME / RUNNER_GROUP / RUNNER_TOKEN / RUNNER_NAME / LABELS /
+// EPHEMERAL from the environment, which is the contract the rendered runner
+// relies on.
+//
+// The operator can override it per cluster with the github_runner_image
+// setting, which is validated as a plain pinned Docker reference
+// (ValidateImage) and carried to each node in its assignment. The tag pins
+// both the Actions runner version and the base distribution the job container
+// runs; keep the default on a current Ubuntu so jobs can install the distro
+// packages their workflows expect (aarma's libvips is the one that needed it).
 // Pinned, not `latest`: a runner image that changes under a rebooted node is a
-// CI platform whose behaviour differs between hosts. 2.338.2 is the Actions
-// runner version GitHub's own hosted runners reported at the time of writing.
-const DefaultImage = "myoung34/github-runner:2.338.2-ubuntu-jammy"
+// CI platform whose behaviour differs between hosts.
+const DefaultImage = cluster.DefaultGitHubRunnerImage
 
 // Labels the runner registers with. self-hosted and linux come from GitHub;
 // x64 and pmcluster are what a workflow selects on (`runs-on: [self-hosted,
@@ -124,7 +128,9 @@ type Config struct {
 	// Node is THIS daemon's hostname: the node that decides whether it runs a
 	// runner, and the stable half of the runner name (pmc-<node>-org).
 	Node string
-	// Image overrides DefaultImage (tests, or a future per-cluster pin).
+	// Image is the container image for runner jobs (github_runner_image,
+	// DefaultImage when unset). It is resolved on the leader and carried to
+	// the node inside the assignment.
 	Image string
 }
 
@@ -141,7 +147,7 @@ func LoadConfig(ctx context.Context, st *store.Store, node string) Config {
 		AllowManagers:     cluster.LoadGitHubRunnerAllowManagers(ctx, st),
 		IntervalSeconds:   cluster.LoadGitHubRunnerAssignmentInterval(ctx, st),
 		Node:              node,
-		Image:             DefaultImage,
+		Image:             cluster.LoadGitHubRunnerImage(ctx, st),
 	}
 }
 

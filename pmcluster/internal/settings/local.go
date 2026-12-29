@@ -72,6 +72,7 @@ var clusterSettingKeys = []string{
 	cluster.SettingGitHubRunnerGroup(),
 	cluster.SettingGitHubRunnerNodes(),
 	cluster.SettingNodeDockerRestart(),
+	cluster.SettingGitHubRunnerImage(),
 	cluster.SettingGitHubRunnerMemory(),
 	cluster.SettingGitHubRunnerNodeMemory(),
 	cluster.SettingGitHubRunnerAllowManagers(),
@@ -92,6 +93,7 @@ var settingDefaults = map[string]string{
 	cluster.SettingGitHubRunnersEnabled():           "false",
 	cluster.SettingGitHubRunnerGroup():              cluster.DefaultGitHubRunnerGroup,
 	cluster.SettingNodeDockerRestart():              "false",
+	cluster.SettingGitHubRunnerImage():              cluster.DefaultGitHubRunnerImage,
 	cluster.SettingGitHubRunnerMemory():             cluster.DefaultGitHubRunnerMemory,
 	cluster.SettingGitHubRunnerAllowManagers():      "false",
 	cluster.SettingGitHubRunnerAssignmentInterval(): strconv.Itoa(cluster.DefaultGitHubRunnerAssignmentIntervalSeconds),
@@ -221,6 +223,7 @@ func isGitHubRunnerKey(key string) bool {
 		cluster.SettingGitHubRunnerOrg(),
 		cluster.SettingGitHubRunnerGroup(),
 		cluster.SettingGitHubRunnerNodes(),
+		cluster.SettingGitHubRunnerImage(),
 		cluster.SettingGitHubRunnerMemory(),
 		cluster.SettingGitHubRunnerNodeMemory(),
 		cluster.SettingGitHubRunnerAllowManagers(),
@@ -295,6 +298,16 @@ func (l *Local) normalizeRunnerSetting(ctx context.Context, key, value string) (
 			return "", fmt.Errorf("%s: %w", key, err)
 		}
 		return strconv.FormatBool(on), nil
+	case cluster.SettingGitHubRunnerImage():
+		// Empty means "use the platform default" (the pinned DefaultImage),
+		// matching every other setting whose empty value is a built-in default.
+		if strings.TrimSpace(value) == "" {
+			return "", nil
+		}
+		if err := runners.ValidateImage(value); err != nil {
+			return "", fmt.Errorf("%s: %w", key, err)
+		}
+		return strings.TrimSpace(value), nil
 	case cluster.SettingGitHubRunnerMemory():
 		// Empty means "use the platform default" (2560m), matching every other
 		// setting whose empty value is a built-in default.
