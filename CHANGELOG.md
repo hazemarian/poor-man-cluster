@@ -7,6 +7,31 @@ docs under `docs/` describe the platform as built.
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
 
+## Unreleased — native rollouts, crash-loop quarantine, network watchdog
+
+- **Rollouts and restarts are Docker's own policy.** `update_config` renders
+  `failure_action: rollback` and `monitor: 30s` by default — a failed rollout returns
+  the service to its previous spec instead of pausing it at 0/N — with `start-first`
+  for stateless services and `stop-first` for volume-holders. The DSL `update` block
+  gains `failure_action` and `monitor`.
+- **Traefik health-gated routing.** Exposed services with an `http` healthcheck now
+  carry `traefik.http.services.<scope>.loadbalancer.healthcheck.{path,interval,timeout,scheme}`
+  from it, so Traefik only sends traffic to tasks whose probe passes (per-task
+  probes; `traefik.docker.lbswarm` stays unset).
+- **Restart cap.** App (non-platform) services render `restart_policy.max_attempts: 5`
+  inside `window: 10m` by default; `restart_max_attempts` / `restart_window` override
+  it. Platform stacks keep Swarm's unlimited default; `run_once` is untouched.
+- **Crash-loop quarantine.** The reconcile pass counts each under-replicated app
+  service's task runs in a 10-minute window; ≥10 → that service alone is scaled to 0
+  and marked `error` (record persisted in the `quarantined_services` cluster setting,
+  logged at WRN). It clears automatically on the next deploy revision (recorded
+  replicas restored) or when the service is back at desired. This catches the
+  Rejected-task 5s loop that `restart_policy` never counts.
+- **Node network watchdog.** `pmcluster health-watch` (the 60 s timer) also checks
+  the IPv4 default route and DNS resolution; 3 failed probes trigger
+  `networkctl reconfigure` on the ethernet NICs, rate-limited to once per 30 min,
+  state in `watchdog-net.json`.
+
 ## v0.2.424 — stack list ordering in the store
 
 `Store.ListStacks` now returns stacks most recently updated first

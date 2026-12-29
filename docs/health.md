@@ -196,6 +196,25 @@ kernel is killing processes, the timer is not running either. It cannot reboot a
 machine, and it will not fight systemd beyond one `reset-failed` per 30 minutes. Those
 cases still need a provider-level action, which is stated rather than papered over.
 
+### Watching the node's network (net-watch)
+
+The same `pmcluster health-watch` run (every 60 s, same timer) probes the node's
+own connectivity: it must have an **IPv4 default route** (`/proc/net/route`) and
+**resolve `ghcr.io`** through the system resolver. A node can be perfectly
+healthy by every other surface — daemon answering, Swarm `Ready`/`Reachable`
+over a private NIC — and still have no usable egress; that is exactly how one
+node stayed "Ready" for 11 hours with no public IP and no DNS after its DHCP
+lease lapsed, failing every image pull.
+
+- **3 consecutive failed probes (~3 min)** → runs `networkctl reconfigure` on
+  each ethernet NIC that is up (docker/veth/loopback skipped), which re-runs
+  DHCP on netplan's `dhcp4` interfaces.
+- **Rate-limited to one reconfigure per 30 minutes** (floor), state in
+  `<data_dir>/watchdog-net.json` (`{"failures":N,"last_action_at":…}`).
+- One journal line per probe failure, one per reconfigure, one on recovery; a
+  rate-limited probe says so. Nothing else on the node is touched — unlike the
+  docker check, a reconfigure does not restart containers.
+
 ## What `doctor` can and cannot see
 
 `doctor` inspects a runner container only for the node the daemon **runs on**. From

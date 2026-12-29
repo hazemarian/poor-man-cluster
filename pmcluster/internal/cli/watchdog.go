@@ -385,6 +385,16 @@ update'. Hidden because it is not an operator command.`,
 				}
 			}
 		}
+		// The network check runs every minute whatever the docker policy says: a
+		// node kept a healthy daemon and swarm membership (gossip over the private
+		// NIC) while its public interface had no default route or DNS for 11 hours,
+		// and every image pull on it failed. Three failed probes (route + DNS)
+		// trigger a `networkctl reconfigure` on the ethernet NICs, rate-limited
+		// to one per 30 minutes — the reboot-free equivalent of the manual fix.
+		netState := filepath.Join(filepath.Dir(statePath), noderuntime.NetWatchStateFile)
+		if _, nerr := noderuntime.WatchNetworkOnce(ctx, netState, noderuntime.RealNetworkWatchDeps(cmd.OutOrStdout())); nerr != nil {
+			fmt.Fprintf(cmd.ErrOrStderr(), "net-watch: %v\n", nerr)
+		}
 		if err != nil {
 			return err
 		}
