@@ -3,11 +3,11 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.424**. Below v0.2.371 the file is partial:
+**Coverage:** entries are complete from **v0.2.371 through v0.2.425**. Below v0.2.371 the file is partial:
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
 
-## Unreleased — native rollouts, crash-loop quarantine, network watchdog
+## v0.2.425 — native rollouts, crash-loop quarantine, network watchdog
 
 - **Rollouts and restarts are Docker's own policy.** `update_config` renders
   `failure_action: rollback` and `monitor: 30s` by default — a failed rollout returns
