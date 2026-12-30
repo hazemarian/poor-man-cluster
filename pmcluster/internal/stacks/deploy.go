@@ -1074,6 +1074,28 @@ func (s *Service) levelReady(ctx context.Context, stackName string, level []stri
 			}
 			continue
 		}
+		// A rollout in flight is not "ready", even when the OLD task still
+		// counts as running. With stop-first updates (every stateful service,
+		// and every service whose spec changed in the one-time spec_hash wave)
+		// the old task keeps Replicas == Desired for a moment after the update
+		// is issued, and the depends_on wait used to pass right there — the
+		// next level then started while this one was being replaced (measured:
+		// aarma_web started during aarma_db's stop-first update and died on
+		// `lookup db: no such host`). Swarm's own update state says whether the
+		// rollout has converged; a rolled-back or paused update fails the
+		// deploy immediately with the orchestrator's message instead of
+		// polling to the timeout.
+		// (run_once is handled above: Swarm leaves "paused" behind on a
+		// completed one-shot task and that must not fail the deploy.)
+		ust := strings.ToLower(sv.UpdateState)
+		switch {
+		case strings.Contains(ust, "rollback"):
+			return false, fmt.Errorf("%s: swarm rolled back the update (%s)", full, strings.TrimSpace(sv.UpdateError+" "+sv.UpdateState))
+		case ust == "paused":
+			return false, fmt.Errorf("%s: update paused (%s)", full, strings.TrimSpace(sv.UpdateError))
+		case ust == "updating":
+			return false, nil
+		}
 		if sv.Desired > 0 && sv.Replicas < sv.Desired {
 			return false, nil
 		}

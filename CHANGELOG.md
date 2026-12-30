@@ -3,9 +3,19 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.425**. Below v0.2.371 the file is partial:
+**Coverage:** entries are complete from **v0.2.371 through v0.2.426**. Below v0.2.371 the file is partial:
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
+
+## v0.2.426 — a depends_on level waits for its rollout to converge
+
+- **Level waits now check Swarm's update state.** A depends_on level was reported
+  healthy while Swarm was still rolling one of its services — the old stop-first
+  task still counts as running — so the next level started while the dependency
+  was being replaced (measured: `aarma_web` started during `aarma_db`'s update and
+  exited on `lookup db: no such host`, and Swarm rolled the rollout back).
+  `waitLevelHealthy` now treats `updating` as not-ready and fails the deploy
+  immediately on `paused` / `rollback_*` with the orchestrator's message.
 
 ## v0.2.425 — native rollouts, crash-loop quarantine, network watchdog
 

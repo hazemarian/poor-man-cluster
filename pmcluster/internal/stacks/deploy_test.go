@@ -1544,3 +1544,43 @@ services:
 		t.Fatalf("per-level deploys = %d, want 2 (the hook must not be per level)", len(dep.noPruneCalls))
 	}
 }
+
+// TestWaitLevelHealthy_UpdateInFlightIsNotReady: while Swarm is rolling a
+// service (UpdateState updating) the old task still counts as running —
+// stop-first especially — so the level must NOT be reported healthy yet.
+func TestWaitLevelHealthy_UpdateInFlightIsNotReady(t *testing.T) {
+	f := &waitFake{svcs: []runtime.Service{
+		{Name: "demo_db", Desired: 1, Replicas: 1, UpdateState: "updating"},
+	}}
+	svc := waitService(t, f)
+	err := svc.waitLevelHealthy(context.Background(), "demo", []string{"db"}, 0)
+	if err == nil || !strings.Contains(err.Error(), "timed out") {
+		t.Fatalf("waitLevelHealthy(updating) = %v, want a timeout (not ready)", err)
+	}
+}
+
+// TestWaitLevelHealthy_RollbackFailsFast: a rolled-back update fails the
+// deploy immediately with the orchestrator's message.
+func TestWaitLevelHealthy_RollbackFailsFast(t *testing.T) {
+	f := &waitFake{svcs: []runtime.Service{
+		{Name: "demo_web", Desired: 1, Replicas: 1, UpdateState: "rollback_completed", UpdateError: "rollback completed"},
+	}}
+	svc := waitService(t, f)
+	err := svc.waitLevelHealthy(context.Background(), "demo", []string{"web"}, 0)
+	if err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("waitLevelHealthy(rollback) = %v, want a rolled-back error", err)
+	}
+}
+
+// TestWaitLevelHealthy_PausedFails: a paused update also fails fast with the
+// update message instead of polling to the timeout.
+func TestWaitLevelHealthy_PausedFails(t *testing.T) {
+	f := &waitFake{svcs: []runtime.Service{
+		{Name: "demo_web", Desired: 1, Replicas: 1, UpdateState: "paused", UpdateError: "update paused due to failure"},
+	}}
+	svc := waitService(t, f)
+	err := svc.waitLevelHealthy(context.Background(), "demo", []string{"web"}, 0)
+	if err == nil || !strings.Contains(err.Error(), "update paused") {
+		t.Fatalf("waitLevelHealthy(paused) = %v, want an update-paused error", err)
+	}
+}
