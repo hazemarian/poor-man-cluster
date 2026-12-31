@@ -558,6 +558,7 @@ func runServe(cmd *cobra.Command, _ []string) error {
 		RetentionDays: cluster.LoadBackupRetentionDays(cmd.Context(), st),
 		S3:            backupS3,
 		Offsite:       backupS3FromSettings(cmd.Context(), st),
+		DiscoverTTL:   5 * time.Minute,
 		Logf: func(format string, args ...any) {
 			log.Printf(format, args...)
 		},

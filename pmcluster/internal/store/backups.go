@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/errs"
@@ -119,6 +121,46 @@ func (s *Store) BackupExistsByPath(ctx context.Context, archivePath string) (boo
 		return false, fmt.Errorf("query backup path: %w", err)
 	}
 	return n > 0, nil
+}
+
+// BackupArtifactInventory returns the set of artifact identifiers already
+// present in the backups audit table: every row's filename, plus each
+// comma-separated archive path and its basename. Discovery loads this once per
+// pass; the old per-object BackupExistsByPath query is a LIKE scan over the
+// whole table, so discovery was O(objects × rows) — on a 20k-row backups table
+// one console stack page spent ~10s of CPU there alone. The table is small and
+// reads are cheap; loading it once turns that quadratic pass linear.
+func (s *Store) BackupArtifactInventory(ctx context.Context) (map[string]bool, error) {
+	rows, err := s.conn().QueryContext(ctx,
+		`SELECT COALESCE(filename, ''), COALESCE(archive_paths, '') FROM backups`)
+	if err != nil {
+		return nil, fmt.Errorf("query backup inventory: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var filename, paths string
+		if err := rows.Scan(&filename, &paths); err != nil {
+			return nil, fmt.Errorf("scan backup inventory: %w", err)
+		}
+		if filename != "" {
+			out[filename] = true
+		}
+		for _, p := range strings.Split(paths, ",") {
+			p = strings.TrimSpace(p)
+			if p == "" {
+				continue
+			}
+			out[p] = true
+			if base := filepath.Base(p); base != "." && base != "/" {
+				out[base] = true
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate backup inventory: %w", err)
+	}
+	return out, nil
 }
 
 // Backup fetches one backup row by id.

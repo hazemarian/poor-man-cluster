@@ -3,9 +3,23 @@
 Release history for **poor-man-cluster**. `docs/whitepaper.md` is the design paper; the reference
 docs under `docs/` describe the platform as built.
 
-**Coverage:** entries are complete from **v0.2.371 through v0.2.426**. Below v0.2.371 the file is partial:
+**Coverage:** entries are complete from **v0.2.371 through v0.2.427**. Below v0.2.371 the file is partial:
 release pages, and nothing was reconstructed after the fact, because a changelog written from memory is
 worse than one that states its range.
+
+## v0.2.427 — stack and backup reads no longer scan object storage
+
+- **Backup discovery loads the audit table once per pass.** Discovery checked
+  every listed object with `archive_paths LIKE '%path%'` — a full scan of the
+  backups table per object (20,225 rows on the swarm leader). It now loads one
+  inventory (`filename` + archive paths + basenames) per pass and updates it as
+  rows are recorded. CLI `backup list` on the leader: 9.5s → 2.1s.
+- **Page reads don't wait on storage listing.** `List` / `ListForStack` now run
+  discovery at most every 5 minutes in the background (single-flight; the first
+  read after daemon start discovers synchronously; CLI keeps synchronous
+  discovery). `GET /api/stacks/<name>` — what the console stack page calls for
+  `last_backup` — took 11.7s per load; with the same data it now returns as
+  soon as the inventory is built, and steady-state reads are immediate.
 
 ## v0.2.426 — a depends_on level waits for its rollout to converge
 

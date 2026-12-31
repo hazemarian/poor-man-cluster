@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hazemarian/poor-man-cluster/pmcluster/internal/store"
@@ -45,6 +46,53 @@ type Local struct {
 	// that the offsite leg succeeded. Empty disables that verification (every
 	// discovered run is recorded as succeeded, as before).
 	Offsite S3Config
+	// DiscoverTTL bounds how often a read (List / ListForStack) reconciles the
+	// audit table against the object stores. Zero means every read discovers
+	// synchronously (CLI, tests). The daemon sets a TTL: the first read after
+	// start discovers synchronously, later stale reads return the audit rows
+	// at once and refresh in the background (single-flight). Discovery lists
+	// every object in the in-cluster store and the offsite bucket, which is
+	// not something a page render should wait on every time it is opened.
+	DiscoverTTL time.Duration
+
+	discMu   sync.Mutex
+	discLast time.Time
+	discBusy bool
+}
+
+// discoverOnRead runs discovery according to DiscoverTTL: synchronous when no
+// TTL is set (CLI/tests) or on the first read after start, otherwise
+// single-flight in the background so page reads never wait on object listing.
+func (l *Local) discoverOnRead(ctx context.Context) {
+	if l.DiscoverTTL <= 0 {
+		l.discover(ctx)
+		return
+	}
+	l.discMu.Lock()
+	if l.discBusy || (!l.discLast.IsZero() && time.Since(l.discLast) < l.DiscoverTTL) {
+		l.discMu.Unlock()
+		return
+	}
+	first := l.discLast.IsZero()
+	l.discBusy = true
+	l.discMu.Unlock()
+	if first {
+		l.discover(ctx)
+		l.discMu.Lock()
+		l.discLast = time.Now()
+		l.discBusy = false
+		l.discMu.Unlock()
+		return
+	}
+	go func() {
+		dctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		l.discover(dctx)
+		l.discMu.Lock()
+		l.discLast = time.Now()
+		l.discBusy = false
+		l.discMu.Unlock()
+	}()
 }
 
 // DefaultArchiveDir is the archive root mounted into the bundled
@@ -65,6 +113,15 @@ func (l *Local) discover(ctx context.Context) {
 	if l.Store == nil {
 		return
 	}
+	// What the audit table already knows, loaded once. Per-object existence
+	// queries were LIKE scans over the whole (20k-row) backups table; on every
+	// read that made discovery O(objects × rows) — seconds of CPU per console
+	// page. The set is updated as rows are recorded so local and store passes
+	// do not double-record either.
+	known, kerr := l.Store.BackupArtifactInventory(ctx)
+	if kerr != nil {
+		known = map[string]bool{}
+	}
 	// Index the offsite bucket once per pass. Discovery is the only place that
 	// can tell an operator the offsite copy of a scheduled run never landed,
 	// because scheduled runs never pass through Trigger.
@@ -74,10 +131,10 @@ func (l *Local) discover(ctx context.Context) {
 		offsite, offsiteErr = l.offsiteKeys(ctx)
 	}
 	if l.ArchiveDir != "" {
-		l.discoverLocal(ctx, offsite, offsiteErr)
+		l.discoverLocal(ctx, offsite, offsiteErr, known)
 	}
 	if l.S3.Configured() {
-		l.discoverStore(ctx, offsite, offsiteErr)
+		l.discoverStore(ctx, offsite, offsiteErr, known)
 	}
 	// Rows recorded before discovery attributed stacks keep the artifact's own
 	// name out of the table. One pass names them; afterwards this is a single
@@ -129,7 +186,7 @@ func (l *Local) offsiteVerdict(base string, index map[string]bool, indexErr erro
 
 // discoverLocal records scheduled offen archives found on disk that the audit
 // table does not know about yet.
-func (l *Local) discoverLocal(ctx context.Context, offsite map[string]bool, offsiteErr error) {
+func (l *Local) discoverLocal(ctx context.Context, offsite map[string]bool, offsiteErr error, known map[string]bool) {
 	entries, err := os.ReadDir(l.ArchiveDir)
 	if err != nil {
 		return
@@ -145,8 +202,7 @@ func (l *Local) discoverLocal(ctx context.Context, offsite map[string]bool, offs
 		archivePath := filepath.Join(l.ArchiveDir, e.Name())
 		// Skip tarballs an on-demand run already recorded (those rows have
 		// an empty filename, so the filename unique index cannot dedupe).
-		exists, err := l.Store.BackupExistsByPath(ctx, archivePath)
-		if err != nil || exists {
+		if known[e.Name()] || known[archivePath] {
 			continue
 		}
 		// The unique index on filename makes this a no-op for tarballs
@@ -165,6 +221,8 @@ func (l *Local) discoverLocal(ctx context.Context, offsite map[string]bool, offs
 		if err := l.Store.RecordDiscoveredBackupArtifact(ctx, e.Name(), archivePath, info.ModTime().Unix(), status, note, stack); err != nil {
 			continue
 		}
+		known[e.Name()] = true
+		known[archivePath] = true
 	}
 }
 
@@ -178,7 +236,7 @@ func (l *Local) discoverLocal(ctx context.Context, offsite map[string]bool, offs
 // Only volume archives (`backup-` prefix) are indexed. Control-plane archives no
 // longer exist: the control plane reaches every manager through the mirror, so the
 // leader stopped writing them (ADR 0005). Nothing is ever deleted from the store.
-func (l *Local) discoverStore(ctx context.Context, offsite map[string]bool, offsiteErr error) {
+func (l *Local) discoverStore(ctx context.Context, offsite map[string]bool, offsiteErr error, known map[string]bool) {
 	objects, err := listS3Objects(ctx, l.S3, "backup-")
 	if err != nil {
 		// An unreachable store must not fail List/ListForStack — but it must not be
@@ -198,8 +256,7 @@ func (l *Local) discoverStore(ctx context.Context, offsite map[string]bool, offs
 		// (/archive/<base>) and a local discovery row stores the full host
 		// path (<dir>/<base>); both contain <base> as a substring, so the
 		// bare key catches them. The filename unique index is a second layer.
-		exists, err := l.Store.BackupExistsByPath(ctx, base)
-		if err != nil || exists {
+		if known[base] {
 			continue
 		}
 		at := time.Now().Unix()
@@ -220,6 +277,7 @@ func (l *Local) discoverStore(ctx context.Context, offsite map[string]bool, offs
 		if err := l.Store.RecordDiscoveredBackupArtifact(ctx, base, base, at, status, note, stack); err != nil {
 			continue
 		}
+		known[base] = true
 	}
 }
 
@@ -368,7 +426,7 @@ func DeleteRowsForArtifacts(ctx context.Context, st *store.Store, deleted []stri
 
 // List returns the most recent backup runs.
 func (l *Local) List(ctx context.Context, limit int) ([]Run, error) {
-	l.discover(ctx)
+	l.discoverOnRead(ctx)
 	rows, err := l.Store.ListBackups(ctx, limit)
 	if err != nil {
 		return nil, err
@@ -379,7 +437,7 @@ func (l *Local) List(ctx context.Context, limit int) ([]Run, error) {
 // ListForStack returns the backup runs recorded for a single stack
 // (including cluster-wide runs that cover every stack).
 func (l *Local) ListForStack(ctx context.Context, stackName string) ([]Run, error) {
-	l.discover(ctx)
+	l.discoverOnRead(ctx)
 	rows, err := l.Store.ListBackupsForStack(ctx, stackName)
 	if err != nil {
 		return nil, err
