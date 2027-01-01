@@ -39,6 +39,7 @@ func init() {
 		"deploy.st_stacks":            "الحزم المعروفة",
 		"deploy.st_stacks_foot":       "الحزم التي يعرضها الخادم",
 		"deploy.st_unknown_foot":      "غير معروفة — تعذّرت قراءة قائمة الحزم",
+		"deploy.st_unnamed_foot":      "يظهر بعد تسمية الحزمة",
 
 		// --- Deploy: the manifest form ---
 		"deploy.form_title":      "ملف التعريف",

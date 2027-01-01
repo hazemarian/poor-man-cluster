@@ -16,20 +16,20 @@
 /* ───────────── tokens (nx-master values) ───────────── */
 html:root:root:root:root {
   /* nx light */
-  --nx-bg: #f6f5ed; --nx-panel: #fffefa; --nx-fg: #20372c; --nx-dim: #586c60;
+  --nx-bg: #ece8dd; --nx-panel: #fffefa; --nx-fg: #20372c; --nx-dim: #586c60;
   --nx-accent: #285f45; --nx-accent-fg: #fffefa;
   --nx-ok: #286a49; --nx-warn: #805b17; --nx-err: #a43a34; --nx-info: #3b6a8a;
   --nx-container: color-mix(in srgb, #20372c 6%, transparent);
-  --nx-shadow-1: 0 1px 2px rgba(22, 40, 31, .06), 0 8px 24px rgba(22, 40, 31, .06);
+  --nx-shadow-1: 0 1px 2px rgba(22, 40, 31, .10), 0 12px 32px rgba(22, 40, 31, .10);
   --nx-shadow-2: 0 2px 6px rgba(22, 40, 31, .10), 0 20px 48px rgba(22, 40, 31, .18);
   color-scheme: light;
 }
 html:root:root:root:root[data-theme="dark"] {
-  --nx-bg: #151a18; --nx-panel: #202724; --nx-fg: #ecf2ed; --nx-dim: #b5c4b9;
+  --nx-bg: #101514; --nx-panel: #202724; --nx-fg: #ecf2ed; --nx-dim: #b5c4b9;
   --nx-accent: #84d6a1; --nx-accent-fg: #10221a;
   --nx-ok: #87d8a3; --nx-warn: #f0c578; --nx-err: #ff9c93; --nx-info: #8fc0e0;
   --nx-container: #1b2220;
-  --nx-shadow-1: 0 1px 2px rgba(0, 0, 0, .35), 0 8px 24px rgba(0, 0, 0, .28);
+  --nx-shadow-1: 0 2px 4px rgba(0, 0, 0, .45), 0 14px 36px rgba(0, 0, 0, .38);
   --nx-shadow-2: 0 2px 6px rgba(0, 0, 0, .45), 0 20px 48px rgba(0, 0, 0, .5);
   color-scheme: dark;
 }
@@ -43,6 +43,8 @@ html:root:root:root:root {
   --bg-lead: var(--nx-container);
   --fill: color-mix(in srgb, var(--nx-fg) 6%, transparent);
   --fill-2: color-mix(in srgb, var(--nx-fg) 11%, transparent);
+  /* Keyboard focus: tinted with the accent, so it cannot be mistaken for the neutral hover shade. */
+  --focus-fill: color-mix(in srgb, var(--accent) 34%, transparent);
   --bg-tertiary: color-mix(in srgb, var(--nx-fg) 6%, var(--nx-panel));
   --bg-hover: color-mix(in srgb, var(--nx-fg) 8%, var(--nx-panel));
   --container: var(--nx-container);
@@ -106,10 +108,11 @@ html:root:root h1 { font-size: 1.875rem; line-height: 1.15; letter-spacing: -.01
 html:root:root[dir="rtl"] :is(h1, h2, h3) { letter-spacing: 0; line-height: 1.4; }
 /* No outline rings anywhere: keyboard focus is a surface shade (rules below), never a hairline around the control. */
 html:root:root :focus-visible { outline: 0; }
-html:root:root :is(a, button, summary, [role="button"], [tabindex]):focus-visible:not(.btn-primary, .nav-item, .tabbar *) { background-color: var(--fill-2); }
-html:root:root .btn-primary:focus-visible { filter: brightness(1.1); }
-html:root:root .tabbar > a:focus-visible:not(.is-active) { background: var(--fill-2); }
-html:root:root { caret-color: var(--accent); accent-color: var(--accent); scrollbar-color: color-mix(in srgb, var(--nx-fg) 25%, transparent) transparent; scrollbar-width: thin; }
+html:root:root :is(a, button, summary, [role="button"], [tabindex]):focus-visible:not(.btn-primary, .nav-item, .tabbar *) { background-color: var(--focus-fill); }
+html:root:root .btn-primary:focus-visible { background: color-mix(in srgb, var(--accent) 62%, var(--nx-fg)); }
+html:root:root .btn-danger:focus-visible { background: color-mix(in srgb, var(--nx-err) 36%, transparent); }
+html:root:root .tabbar > a:focus-visible:not(.is-active) { background: var(--focus-fill); }
+html:root:root { caret-color: var(--accent); accent-color: var(--accent); scrollbar-color: color-mix(in srgb, var(--nx-fg) 25%, transparent) transparent; scrollbar-width: thin; scrollbar-gutter: stable; }
 html:root:root ::selection { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--text-primary); }
 html:root:root ::placeholder { color: var(--nx-dim); opacity: 1; }
 html:root:root *::-webkit-scrollbar { width: 11px; height: 11px; }
@@ -357,7 +360,7 @@ html:root:root .dd .dd-btn {
 html:root:root[dir="rtl"] .dd .dd-btn { padding: 0 14px 0 10px; }
 html:root:root .dd .dd-btn:hover { background: var(--fill-2); }
 html:root:root .dd.open .dd-btn { background: var(--fill-2); box-shadow: none; }
-html:root:root .dd .dd-btn:focus-visible { outline: 0; box-shadow: none; background: var(--fill-2); }
+html:root:root .dd .dd-btn:focus-visible { outline: 0; box-shadow: none; background: var(--focus-fill); }
 html:root:root .dd .dd-btn:disabled { opacity: .5; cursor: not-allowed; }
 .dd-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd.is-empty .dd-label { color: var(--nx-dim); }
@@ -452,7 +455,8 @@ html:root:root .ci-body .stats > .stat { background: var(--container); box-shado
    quiet cells: sentence-case label, value, footnote. No dividers, no tinted first cell. */
 html:root:root .stats {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0;
-  background: var(--nx-panel); box-shadow: var(--nx-shadow-1); border-radius: var(--r-card); overflow: hidden;
+  background: var(--nx-panel); border-radius: var(--r-card); overflow: hidden;
+  box-shadow: var(--nx-shadow-1);
 }
 html:root:root .stats > .stat, html:root:root .stats > .stat + .stat, html:root:root[dir="rtl"] .stats > .stat + .stat,
 html:root:root .stats > .stat:first-child {
@@ -486,7 +490,7 @@ html:root:root details.details > summary {
 }
 html:root:root[dir="rtl"] details.details > summary { padding: 0 10px 0 12px; }
 html:root:root details.details > summary:hover { background: var(--fill-2); color: var(--text-primary); }
-html:root:root details.details > summary:focus-visible { outline: 0; box-shadow: none; background: var(--fill-2); color: var(--text-primary); }
+html:root:root details.details > summary:focus-visible { outline: 0; box-shadow: none; background: var(--focus-fill); color: var(--text-primary); }
 html:root:root details.details > summary::before {
   content: ""; width: 7px; height: 7px; font-size: 0; border: solid currentColor; border-width: 0 2px 2px 0;
   transform: translateY(-1.5px) rotate(45deg); transition: transform var(--t-fast) ease;
@@ -547,6 +551,18 @@ html:root:root .panel-body > .banner { max-width: none; margin: 0 0 var(--s-4); 
 html:root:root .banner.info { background: var(--fill, color-mix(in srgb, var(--nx-fg) 6%, transparent)); }
 html:root:root .banner.info .ic, html:root:root .banner.info .b-title { color: var(--nx-dim); }
 html:root:root .banner:not(:has(.b-title)) { padding-block: 12px; }
+/* Folded notice: one line, with "Show details" at its end. The summary is positioned, not laid out, so opening it
+   does not move the button from under the pointer. */
+html:root:root .banner.is-folded { position: relative; padding-block: 13px; align-items: flex-start; }
+html:root:root .banner.is-folded > .ic:first-child { align-self: flex-start; width: 20px; height: 20px; margin-top: 1px; }
+html:root:root .banner.is-folded .b-title { padding-inline-end: 130px; }
+html:root:root .banner.is-folded details.details { margin: 0; }
+html:root:root .banner.is-folded details.details > summary { position: absolute; inset-block-start: 7px; inset-inline-end: 12px; margin: 0; }
+html:root:root .banner.is-folded details.details > :is(p, ul) { margin: 6px 0 0; }
+html:root:root .banner + .banner.is-folded { margin-top: 0; }
+html:root:root .b-links { list-style: none; padding: 0; }
+html:root:root .b-links li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+html:root:root .banner a:not(.btn) { color: var(--nx-fg); text-decoration: underline; text-underline-offset: 3px; }
 html:root:root .banner:not(:has(.b-title)) > .ic:first-child { width: 20px; height: 20px; }
 html:root:root .banner .b-body > p.b-solo { font-size: var(--fs-sm); }
 
@@ -603,7 +619,7 @@ html:root:root input[type=file]:hover::file-selector-button { background: color-
 html:root:root .workspace-links { gap: 4px; }
 html:root:root .workspace-link { border: 0; border-radius: var(--r-control); padding: 12px 14px; }
 html:root:root .workspace-link:first-child { border-top: 0; }
-html:root:root .workspace-link:hover, html:root:root .workspace-link:focus-visible { background: var(--fill-2); }
+html:root:root .workspace-link:hover { background: var(--fill-2); }
 html:root:root .workspace-link { transition: background-color .15s; }
 
 /* A hint inside an action row reads at the start, the buttons stay at the end. */
@@ -611,8 +627,8 @@ html:root:root .form-actions > :is(.hint, .muted, .sub) { order: -1; margin-inli
 html:root:root .form-actions { flex-wrap: wrap; row-gap: 10px; }
 
 /* Keyboard focus on list-like controls reads as the same soft fill as hover, not a ring. */
-html:root:root :is(.nav-item, .btn-ghost, .icon-btn, .tab, .seg a, .workspace-link, .preference-control, .menu-item):focus-visible { outline: 0; background: var(--fill-2); }
-html:root:root .nav-item.is-active:focus-visible { background: var(--accent-bg); }
+html:root:root :is(.nav-item, .btn-ghost, .icon-btn, .tab, .seg a, .workspace-link, .preference-control, .menu-item):focus-visible { outline: 0; background: var(--focus-fill); }
+html:root:root .nav-item.is-active:focus-visible { background: var(--focus-fill); }
 
 /* A pre inside a details block (error text) is left-aligned code even when the parent is centred. */
 html:root:root .code-wrap > pre { text-align: start; }
@@ -636,7 +652,6 @@ html:root:root .page-head .ph-text { flex: 1 1 280px; min-width: 0; }
 html:root:root .page-head .ph-actions { flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
 html:root:root .page-head .ph-actions form { margin: 0; display: inline-flex; }
 html:root:root .stack-move { display: inline-flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
-html:root:root .stack-move .input { width: 170px; min-height: 34px; height: 34px; }
 html:root:root .page-head h1 .mono { font-size: inherit; font-weight: inherit; }
 
 /* Revision history: aligned action slots, softer current row, hint set apart from the list. */
@@ -661,6 +676,9 @@ html:root:root .row-actions form { margin: 0; display: inline-flex; }
 html:root:root .row-actions .btn-sm:has(> .sr-only) { min-width: 36px; width: 36px; padding-inline: 0; }
 html:root:root .row-actions { gap: 6px; }
 html:root:root .table td .mono.trunc { max-width: 200px; }
+/* An image name or a task error is clipped (the full text is its title), so one long line cannot push the
+   row's own buttons past the edge of the table. */
+html:root:root .table td > .trunc:not(.mono) { max-width: 180px; }
 html:root:root .table :is(th, td) { padding-inline: 12px; }
 html:root:root .table :is(th, td):first-child { padding-inline-start: 24px; }
 html:root:root .table :is(th, td):last-child { padding-inline-end: 16px; }
@@ -1015,11 +1033,14 @@ html:root:root .card > .card-inner > .kv-row .v > code { flex: 1 1 auto; min-wid
 html:root:root .card > .card-inner > .kv-row .v > .btn { flex: none; }
 html:root:root .card > .card-inner > .sub { margin: 16px 4px 0; max-width: none; line-height: 1.55; font-size: 14px; color: var(--nx-dim); }
 html:root:root .card { margin-bottom: 24px; }
-/* Move: one joined control instead of a loose input among the buttons. */
-html:root:root .stack-move { gap: 0; background: var(--fill); border-radius: var(--r-control); padding: 0; }
-html:root:root .stack-move .input { width: 150px; background: transparent; border: 0; box-shadow: none; border-radius: var(--r-control) 0 0 var(--r-control); }
-html:root:root .stack-move .btn { border-radius: 0 var(--r-control) var(--r-control) 0; background: transparent; }
-html:root:root .stack-move .btn:hover { background: var(--fill-2); }
+/* Move and delete: what it does on one side, the control on the other. */
+html:root:root .manage-row { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; padding: 14px 0; }
+html:root:root .manage-row + .manage-row { border-top: 1px solid color-mix(in srgb, var(--nx-fg) 7%, transparent); }
+html:root:root .manage-row > div { flex: 1 1 320px; min-width: 0; }
+html:root:root .manage-row .sub { margin: 2px 0 0; max-width: none; }
+html:root:root .manage-row form { margin: 0; flex: none; max-width: 100%; }
+html:root:root .stack-move { gap: 8px; }
+html:root:root .stack-move :is(.input, .selectbox, .dd) { width: 200px; min-width: 0; }
 /* Revision rows: fixed action slots so dates and icons line up whether or not a row can roll back. */
 html:root:root .rev-actions { display: grid; grid-template-columns: 44px 44px; min-width: 0; justify-content: end; }
 html:root:root .rev-actions > * { grid-row: 1; }
@@ -1110,7 +1131,7 @@ html:root:root :is(#main-content, .modal, .cmdk-panel, [tabindex="-1"]):focus,
 html:root:root :is(#main-content, .modal, .cmdk-panel, [tabindex="-1"]):focus-visible { outline: 0; }
 
 /* Focus on the jump-to trigger is a fill, not a ring. */
-html:root:root :is(.cmdk-trigger):focus-visible { outline: 0; box-shadow: none; background: var(--fill-2); color: var(--text-primary); }
+html:root:root :is(.cmdk-trigger):focus-visible { outline: 0; box-shadow: none; background: var(--focus-fill); color: var(--text-primary); }
 
 /* ============ QA pass: tablet header, narrow tab bar, touch targets ============ */
 /* Header: on narrower widths the right cluster keeps its size and the middle gives way,
@@ -1730,7 +1751,7 @@ html:root:root .obs-stack-meta { flex: none; white-space: nowrap; }
 /* Overview metrics on phones: a solid status hero, then separate metric tiles with big numerals (not one flat grid in a card) */
 @media (max-width: 767px) {
   html:root:root .stats.overview-stats.overview-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; background: transparent; border-radius: 0; overflow: visible; box-shadow: none; }
-  html:root:root .stats.overview-stats.overview-stats.overview-stats > .stat { background: var(--nx-panel); border-radius: var(--r-card); padding: 16px 16px 18px; min-width: 0; display: flex; flex-direction: column; box-shadow: none; }
+  html:root:root .stats.overview-stats.overview-stats.overview-stats > .stat { background: var(--nx-panel); border-radius: var(--r-card); padding: 16px 16px 18px; min-width: 0; display: flex; flex-direction: column; box-shadow: var(--shadow-1); }
   html:root:root .stats.overview-stats.overview-stats.overview-stats > .stat .stat-l { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 13px; }
   html:root:root .stats.overview-stats.overview-stats.overview-stats > .stat .stat-l .ic { width: 18px; height: 18px; flex: none; opacity: .75; order: 2; }
   html:root:root .stats.overview-stats.overview-stats.overview-stats > .stat .stat-v { font-size: 32px; line-height: 1.1; letter-spacing: -.03em; }
@@ -1750,6 +1771,12 @@ html:root:root .obs-stack-meta { flex: none; white-space: nowrap; }
 /* Menu sheet open: the page behind is pinned (see lockPage in app.html); only the tile list scrolls */
 html:root:root.nav-locked, html:root:root.nav-locked body { overflow: hidden; overscroll-behavior: none; }
 html:root:root.nav-locked body { position: fixed; left: 0; right: 0; width: 100%; }
+
+/* Command palette: freeze the document in place. Unlike the phone drawer it must NOT pin the
+   body with position:fixed — that drags the sticky sidebar up with the page offset. Only the
+   root scroller is clipped; body overflow:hidden would turn body into a scroll container and
+   break the sidebar's sticky position instead. */
+html:root:root.cmdk-locked { overflow: hidden; overscroll-behavior: none; }
 @media (max-width: 767px) {
   html:root:root .scrim, html:root:root .sidebar-head, html:root:root .drawer-search { touch-action: none; }
   /* pulling the dock up opens the menu; it must not drag the page with it (taps are unaffected) */
@@ -1759,7 +1786,7 @@ html:root:root.nav-locked body { position: fixed; left: 0; right: 0; width: 100%
 /* Stat rows on phones, every page: the same separate rounded tiles as Overview (the status hero stays Overview-only) */
 @media (max-width: 767px) {
   html:root:root #view :is(.stats:not(.overview-stats)):is(#view > *, .obs-kpis) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; background: transparent; border-radius: 0; overflow: visible; box-shadow: none; }
-  html:root:root #view :is(.stats:not(.overview-stats)):is(#view > *, .obs-kpis) > .stat { background: var(--nx-panel); border-radius: var(--r-card); padding: 16px 16px 18px; min-width: 0; display: flex; flex-direction: column; box-shadow: none; flex: none; }
+  html:root:root #view :is(.stats:not(.overview-stats)):is(#view > *, .obs-kpis) > .stat { background: var(--nx-panel); border-radius: var(--r-card); padding: 16px 16px 18px; min-width: 0; display: flex; flex-direction: column; box-shadow: var(--shadow-1); flex: none; }
   html:root:root #view :is(.stats:not(.overview-stats)):is(#view > *, .obs-kpis) > .stat .stat-l { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 14px; font-size: 13px; }
   html:root:root #view :is(.stats:not(.overview-stats)):is(#view > *, .obs-kpis) > .stat .stat-l .ic { width: 18px; height: 18px; flex: none; opacity: .75; order: 2; }
   html:root:root #view :is(.stats:not(.overview-stats)):is(#view > *, .obs-kpis) > .stat .stat-v:not(.stat-text) { font-size: 32px; line-height: 1.1; letter-spacing: -.03em; }
@@ -1771,7 +1798,7 @@ html:root:root.nav-locked body { position: fixed; left: 0; right: 0; width: 100%
 @media (min-width: 768px) {
   html:root:root #view :is(.stats):is(#view > *, .obs-kpis) { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; background: transparent; border-radius: 0; overflow: visible; box-shadow: none; }
   html:root:root #view :is(.stats.overview-stats):is(#view > *) { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-  html:root:root #view :is(.stats):is(#view > *, .obs-kpis) > .stat { background: var(--nx-panel); border-radius: var(--r-card); padding: 20px 22px 22px; min-width: 0; display: flex; flex-direction: column; box-shadow: none; flex: none; }
+  html:root:root #view :is(.stats):is(#view > *, .obs-kpis) > .stat { background: var(--nx-panel); border-radius: var(--r-card); padding: 20px 22px 22px; min-width: 0; display: flex; flex-direction: column; box-shadow: var(--shadow-1); flex: none; }
   html:root:root #view :is(.stats.overview-stats):is(#view > *) > .stat:first-child { background: color-mix(in srgb, var(--nx-accent) 15%, var(--nx-panel)); }
   html:root:root #view :is(.stats):is(#view > *, .obs-kpis) > .stat .stat-l { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 16px; }
   html:root:root #view :is(.stats):is(#view > *, .obs-kpis) > .stat .stat-l .ic { order: 2; width: 18px; height: 18px; flex: none; opacity: .75; }
@@ -1924,36 +1951,45 @@ html:root:root[dir="rtl"] .kv-row .v:is(.mono, .iso) { text-align: left; }
   html:root:root #view :is(.stats:not(.overview-stats)):is(#view > *, .obs-kpis) > .stat .stat-f { margin-top: 4px; font-size: 12px; line-height: 1.4; }
 }
 
-/* Overview quick access: the same filled tiles as the stat rows. Deploy is the tinted lead tile, the rest are panel tiles */
-html:root:root .delivery-link { background: color-mix(in srgb, var(--nx-accent) 15%, var(--nx-panel)); border-radius: var(--r-card); padding: 18px 20px; position: relative; }
-html:root:root .delivery-link:hover, html:root:root .delivery-link:focus-visible, html:root:root .delivery-link:active { background: color-mix(in srgb, var(--nx-accent) 22%, var(--nx-panel)); }
-html:root:root .delivery-link h3 { font-size: 18px; margin-top: 10px; }
-html:root:root .delivery-link p { font-size: 13.5px; line-height: 1.45; margin-top: 4px; color: var(--nx-dim); }
-html:root:root .delivery-action { margin-top: 14px; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--accent); }
-html:root:root .workspace-links { gap: 8px; }
-html:root:root .workspace-link { background: var(--nx-panel); border-radius: var(--r-card); padding: 14px 16px; gap: 14px; flex: none; }
+/* Overview quick access: one wide deploy banner, then the three task tiles in a row.
+   The lead used to stretch beside the tile column and left a dead green block under its button. */
+html:root:root .workspace-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+html:root:root .delivery-link {
+  grid-column: 1 / -1;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto;
+  column-gap: 16px; row-gap: 0; align-items: center;
+  padding: 18px 20px; border: 0; background: color-mix(in srgb, var(--nx-accent) 12%, var(--nx-panel)); border-radius: var(--r-card);
+  transition: background-color .15s ease;
+}
+html:root:root .delivery-link:hover, html:root:root .delivery-link:focus-visible, html:root:root .delivery-link:active { background: color-mix(in srgb, var(--nx-accent) 18%, var(--nx-panel)); }
+html:root:root .delivery-symbol { grid-column: 1; grid-row: 1 / span 2; display: grid; place-items: center; width: 48px; height: 48px; margin: 0; border-radius: 14px; background: var(--accent); color: var(--accent-fg); }
+html:root:root .delivery-symbol .ic { width: 22px; height: 22px; }
+html:root:root .delivery-link h3 { grid-column: 2; grid-row: 1; align-self: end; margin: 0; font-size: 17px; }
+html:root:root .delivery-link p { grid-column: 2; grid-row: 2; align-self: start; margin-top: 2px; max-width: 70ch; font-size: 13.5px; line-height: 1.4; color: var(--nx-dim); }
+html:root:root .delivery-action {
+  grid-column: 3; grid-row: 1 / span 2; justify-self: end;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 40px; margin: 0; padding: 0 16px; border-radius: var(--r-control);
+  background: var(--nx-accent); color: var(--nx-accent-fg); font-size: 14px; font-weight: 600;
+  transition: background-color .15s ease;
+}
+html:root:root .delivery-link:hover .delivery-action, html:root:root .delivery-link:active .delivery-action { background: color-mix(in srgb, var(--nx-accent) 85%, var(--nx-fg)); }
+html:root:root .workspace-links { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+html:root:root .workspace-link { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--nx-panel); border-radius: var(--r-card); }
 html:root:root .workspace-link:hover, html:root:root .workspace-link:active { background: var(--fill-2); }
 html:root:root .workspace-link strong { display: block; font-size: 15px; }
 html:root:root .workspace-link small { display: block; margin-top: 2px; font-size: 12.5px; line-height: 1.4; color: var(--nx-dim); }
 html:root:root .workspace-link > .flip { margin-inline-start: auto; opacity: .6; }
-html:root:root .workspace-link .workspace-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--fill); color: var(--text-primary); }
+html:root:root .workspace-link .workspace-icon { width: 36px; height: 36px; border-radius: 10px; background: var(--fill); color: var(--text-primary); }
 @media (max-width: 767px) {
-  html:root:root .workspace-grid { gap: 8px; }
-  html:root:root .delivery-link { padding: 16px 18px; }
+  html:root:root .workspace-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  html:root:root .delivery-link { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto auto; row-gap: 10px; padding: 16px; }
+  html:root:root .delivery-symbol { grid-row: 1; }
+  html:root:root .delivery-link h3 { grid-row: 1; align-self: center; }
+  html:root:root .delivery-link p { grid-column: 1 / -1; grid-row: 2; }
+  html:root:root .delivery-action { grid-column: 1 / -1; grid-row: 3; justify-self: stretch; }
+  html:root:root .workspace-links { grid-template-columns: minmax(0, 1fr); }
 }
-html:root:root .delivery-action { padding-top: 0; margin-top: 12px; }
-html:root:root .delivery-symbol { margin-bottom: 0; color: var(--accent); }
-@media (min-width: 768px) { html:root:root .delivery-action { margin-top: auto; padding-top: 14px; } }
-
-/* Deploy lead tile: icon tile + title/text side by side, then a solid action button like the primary buttons */
-html:root:root .delivery-link { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 0; align-items: start; padding: 16px; }
-html:root:root .delivery-symbol { grid-row: 1 / span 2; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-control); background: var(--accent); color: var(--accent-fg); }
-html:root:root .delivery-symbol .ic { width: 22px; height: 22px; }
-html:root:root .delivery-link h3 { grid-column: 2; margin: 2px 0 0; font-size: 17px; }
-html:root:root .delivery-link p { grid-column: 2; margin-top: 3px; }
-html:root:root .delivery-action { grid-column: 1 / -1; justify-content: center; width: 100%; margin-top: 14px; padding: 0; min-height: 44px; border-radius: var(--r-control); background: var(--fill); color: var(--text-primary); font-size: 14px; transition: background-color .15s ease; }
-html:root:root .delivery-link:hover .delivery-action, html:root:root .delivery-link:active .delivery-action { background: var(--fill-2); }
-@media (min-width: 768px) { html:root:root .delivery-action { margin-top: auto; padding: 0; } html:root:root .delivery-link { align-content: start; } }
 
 /* Banners are card-sized surfaces: same radius as tiles and panels */
 html:root:root .banner { border-radius: var(--r-card); }
@@ -2010,30 +2046,97 @@ html:root:root[dir="rtl"] .obs-window { text-align: left; unicode-bidi: isolate;
 
 /* Shaped navigation skeletons (buildSkel in app.html): the same header, tiles, tabs, toolbar and panels as the page */
 html:root:root .page-skel.is-shaped { min-height: 0; }
-html:root:root .page-skel.is-shaped .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
-html:root:root .page-skel.is-shaped .ph-text { flex: 1; min-width: 0; display: grid; gap: 10px; }
-html:root:root .page-skel.is-shaped .ph-actions { display: flex; gap: 8px; flex: none; }
-html:root:root .skel-line.btn { height: 44px; width: 110px; border-radius: var(--r-control); }
-html:root:root .skel-line.btn.wide { width: 130px; }
+html:root:root .page-skel.is-shaped .page-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; row-gap: 14px; margin-bottom: 20px; }
+html:root:root .page-skel.is-shaped .ph-text { flex: 1 1 280px; min-width: 0; display: grid; gap: 10px; }
+html:root:root .page-skel.is-shaped .ph-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; margin-inline-start: 0; justify-content: flex-start; }
+html:root:root .skel-line.btn { height: 34px; width: 104px; border-radius: var(--r-control); }
+html:root:root .skel-line.btn.wide { width: 120px; }
 html:root:root .page-skel.is-shaped .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; background: transparent; border-radius: 0; box-shadow: none; overflow: visible; margin-bottom: 20px; }
-html:root:root .page-skel.is-shaped .stats > .stat { background: var(--nx-panel); border-radius: var(--r-card); padding: 20px 22px 22px; min-width: 0; display: flex; flex-direction: column; gap: 12px; box-shadow: none; }
+html:root:root .page-skel.is-shaped .stats > .stat { background: var(--nx-panel); border-radius: var(--r-card); padding: 24px 22px; min-width: 0; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--shadow-1); }
 html:root:root .page-skel.is-shaped .stat .skel-line.short { width: 50%; height: 14px; }
-html:root:root .page-skel.is-shaped .stat .skel-line.tall { width: 40%; height: 32px; }
-html:root:root .page-skel.is-shaped .stat .skel-line.foot { width: 70%; height: 12px; }
+html:root:root .page-skel.is-shaped .stat .skel-line.tall { width: 40%; height: 30px; }
 html:root:root .page-skel.is-shaped .stat.hero { background: color-mix(in srgb, var(--nx-accent) 15%, var(--nx-panel)); }
 html:root:root .page-skel.is-shaped .panel { margin-top: 0; margin-bottom: 20px; }
-html:root:root .skel-tabs { display: flex; gap: 6px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r-control); background: var(--fill); margin-bottom: 16px; }
-html:root:root .skel-tabs .skel-line.tab { width: 78px; height: 36px; border-radius: calc(var(--r-control) - 4px); }
+html:root:root .skel-tabs { display: flex; gap: 2px; padding: 4px; width: fit-content; max-width: 100%; border-radius: var(--r-control); background: var(--fill); margin-bottom: var(--s-5, 16px); }
+html:root:root .skel-tab { display: inline-flex; align-items: center; justify-content: center; min-width: 78px; min-height: 36px; padding: 0 14px; border-radius: 10px; }
+html:root:root .skel-tab:first-child { background: var(--nx-panel); }
+html:root:root .skel-tab .skel-line.tablabel { width: 48px; height: 9px; border-radius: 5px; }
+html:root:root .skel-tab:first-child .skel-line.tablabel { width: 56px; }
+html:root:root .skel-tabsbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+html:root:root .skel-tabsbar .skel-tabs { margin-bottom: 0; }
+html:root:root .skel-line.range { width: 130px; height: 40px; border-radius: var(--r-control); }
 html:root:root .skel-bar { display: flex; gap: 8px; margin-bottom: 16px; }
 html:root:root .skel-bar .skel-line.field { flex: 0 1 320px; height: 44px; border-radius: var(--r-control); }
 html:root:root .skel-bar .skel-line.btn { width: 96px; }
-html:root:root .skel-line.thead { height: 16px; width: 100%; border-radius: 6px; opacity: .7; }
 html:root:root .skel-form { gap: 10px; }
 html:root:root .skel-form .skel-line.label { width: 90px; height: 14px; }
 html:root:root .skel-form .skel-line.input { height: 44px; width: 100%; border-radius: var(--r-control); }
-html:root:root .skel-form .skel-line.tall-input { height: 96px; }
+html:root:root .skel-form .skel-line.tall-input { height: 140px; }
+
+/* Tables: a header of column labels over hairline rows, the shape of a real table.
+   The old version stacked rounded 44px bars, so a table page landed as a list of pills. */
+html:root:root .skel-table { display: grid; }
+html:root:root .skel-thead, html:root:root .skel-trow { display: grid; grid-template-columns: 1.5fr .7fr 1fr .9fr; gap: 24px; align-items: center; padding-inline: 24px 16px; }
+html:root:root .skel-thead { min-height: 44px; }
+html:root:root .skel-trow { min-height: 52px; border-top: 1px solid color-mix(in srgb, var(--nx-fg) 6%, transparent); }
+html:root:root :is(.skel-thead, .skel-trow) .skel-line { height: 11px; margin: 0; border-radius: 6px; }
+html:root:root .skel-thead .skel-line { height: 9px; opacity: .7; }
+
+/* Key/value cards (stack about, last backup, webhook signing) */
+html:root:root .skel-kv { gap: 0; }
+html:root:root .skel-kvrow { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: center; min-height: 46px; padding-inline: 24px 16px; border-top: 1px solid color-mix(in srgb, var(--nx-fg) 6%, transparent); }
+html:root:root .skel-kvrow:first-child { border-top: 0; }
+html:root:root .skel-kvrow .skel-line { height: 11px; margin: 0; border-radius: 6px; }
+html:root:root .skel-kvrow .skel-line.lead { width: 62%; }
+html:root:root .skel-kvrow .skel-line.value { width: 46%; }
+
+/* A row of paired panels (observability's Log Volume + Top Errors) */
+html:root:root .skel-grid2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; margin-bottom: 20px; }
+html:root:root .skel-grid2 > .panel { display: flex; flex-direction: column; margin-bottom: 0; }
+html:root:root .skel-grid2 > .panel > .panel-body { flex: 1; align-content: start; }
+html:root:root .skel-grid2 > .panel > .panel-body.skel-rows { gap: 10px; }
+
+/* Quick access: the deploy banner over three task tiles */
+html:root:root .skel-qa { display: grid; gap: 10px; margin-bottom: 20px; }
+html:root:root .skel-qa-head .skel-line { height: 18px; width: 120px; border-radius: 8px; }
+html:root:root .skel-qa-lead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 18px 20px; border-radius: var(--r-card); background: color-mix(in srgb, var(--nx-accent) 12%, var(--nx-panel)); }
+html:root:root :is(.skel-qa-lead, .skel-qa-link) .skel-line.symbol { width: 48px; height: 48px; border-radius: 14px; }
+html:root:root .skel-qa-text { display: grid; gap: 8px; }
+html:root:root .skel-qa-text .skel-line { height: 13px; margin: 0; border-radius: 6px; }
+html:root:root .skel-qa-text .skel-line.w50 { width: 50%; }
+html:root:root .skel-qa-text .skel-line.w60 { width: 60%; }
+html:root:root .skel-qa-text .skel-line.w70 { width: 70%; }
+html:root:root .skel-qa-text .skel-line.w80 { width: 80%; }
+html:root:root .skel-qa-lead .skel-line.btn { width: 96px; }
+html:root:root .skel-qa-links { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+html:root:root .skel-qa-link { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--nx-panel); border-radius: var(--r-card); }
+html:root:root .skel-qa-link .skel-line.symbol { width: 36px; height: 36px; border-radius: 10px; }
+html:root:root .skel-qa-link .skel-qa-text .skel-line { height: 11px; }
+
+@media (max-width: 767px) {
+  /* Tables become stacked cards on a phone, so the skeleton does too. */
+  html:root:root .skel-thead { display: none; }
+  html:root:root .skel-table { display: block; padding: 10px; }
+  html:root:root .skel-trow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-height: 0; padding: 14px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--nx-fg) 4%, transparent); }
+  html:root:root .skel-trow + .skel-trow { margin-top: 8px; }
+  html:root:root .skel-trow .skel-line { width: 100%; }
+  html:root:root .skel-trow .skel-line:nth-child(1) { width: 45%; height: 14px; }
+  html:root:root .skel-trow .skel-line:nth-child(2) { width: 70%; }
+  html:root:root .skel-trow .skel-line:nth-child(3) { width: 60%; }
+  html:root:root .skel-trow .skel-line:nth-child(4) { display: none; }
+  html:root:root .skel-table .skel-trow:nth-child(n+4) { display: none; }
+  html:root:root .skel-kvrow { grid-template-columns: 110px minmax(0, 1fr); gap: 16px; padding-inline: 16px; }
+  html:root:root .skel-grid2 { grid-template-columns: 1fr; }
+  html:root:root .skel-qa-lead { grid-template-columns: auto minmax(0, 1fr); }
+  html:root:root .skel-qa-lead .skel-line.btn { grid-column: 1 / -1; width: 100%; }
+  html:root:root .skel-qa-links { grid-template-columns: 1fr; }
+  html:root:root .skel-tabs { width: 100%; }
+  html:root:root .skel-tab { flex: 1 1 0; min-height: 44px; padding: 0 8px; }
+  html:root:root .skel-tabsbar { flex-wrap: wrap; }
+}
 @media (max-width: 767px) {
   html:root:root .page-skel.is-shaped .page-head { flex-direction: column; gap: 14px; }
+  html:root:root .page-skel.is-shaped .ph-text { flex: 0 0 auto; }
   html:root:root .page-skel.is-shaped .ph-actions { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
   html:root:root .page-skel.is-shaped .ph-actions > .skel-line { width: 100%; }
   html:root:root .page-skel.is-shaped .ph-actions > .skel-line:last-child:not(:only-child) { width: 110px; }
@@ -2041,10 +2144,46 @@ html:root:root .skel-form .skel-line.tall-input { height: 96px; }
   html:root:root .page-skel.is-shaped .stats > .stat { padding: 12px 14px 14px; border-radius: 18px; gap: 8px; }
   html:root:root .page-skel.is-shaped .stats > .stat.hero { grid-column: 1 / -1; }
   html:root:root .page-skel.is-shaped .stat .skel-line.tall { height: 26px; }
-  html:root:root .skel-tabs.full { width: 100%; }
-  html:root:root .skel-tabs.full .skel-line.tab { flex: 1; width: auto; }
   html:root:root .page-skel.is-shaped .page-head.single { flex-direction: row; align-items: center; }
   html:root:root .page-skel.is-shaped .page-head.single .ph-actions { width: auto; display: flex; }
   html:root:root .page-skel.is-shaped .page-head.single .ph-actions > .skel-line { width: 104px; }
   html:root:root .skel-bar .skel-line.field { flex: 1; }
+}
+
+/* A tile whose value is an identifier (URL, image, mode): sized as text, so a long one wraps like text instead of
+   sitting in a line made for a 28px number. */
+html:root:root #view :is(.stats, #view > *) > .stat.stat.stat .stat-v:is(:not(.stat-text), #view *):has(> .mono) { font-size: 15px; line-height: 1.45; letter-spacing: 0; overflow-wrap: anywhere; }
+html:root:root #view :is(.stats, #view > *) > .stat.stat.stat .stat-v > .mono { font-size: 14px; white-space: normal; }
+/* A failed task's reason belongs to the row above it: no rule between the two, no extra click. */
+html:root:root .table tr:has(+ .row-note) > td { border-bottom: 0; padding-bottom: 2px; }
+html:root:root .table .row-note > td { padding-top: 0; }
+html:root:root .row-note p, html:root:root .task-err { margin: 0; color: var(--red); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (min-width: 768px) {
+  /* Seven tiles: rows of four and three, both filling the width, instead of five and a gap. */
+  html:root:root #view :is(.stats.obs-kpis, #view > .none).obs-kpis.obs-kpis { display: flex; flex-wrap: wrap; }
+  html:root:root #view :is(.stats.obs-kpis, #view > .none).obs-kpis.obs-kpis > .stat { flex: 1 1 230px; }
+  /* Four nodes: two and two, not three and one. */
+  html:root:root .obs-nodes:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 767px) {
+  /* Two tiles per row: an odd one at the end takes the whole row. */
+  html:root:root #view :is(.stats, #view > *):not(.overview-stats) > .stat.stat.stat:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  /* A title with a badge and a button: the button goes to the next line instead of past the card's edge. */
+  html:root:root .panel > .panel-head:has(.btn, .pill.warn) { flex-wrap: wrap; }
+  html:root:root .panel > .panel-head > * { max-width: 100%; }
+  html:root:root .banner.is-folded { min-height: 58px; align-items: center; }
+  html:root:root .banner.is-folded:has(details[open]) { align-items: flex-start; }
+}
+html:root:root .role-about { margin: 4px 0 10px; }
+html:root:root .role-perms { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 12px; }
+html:root:root .badge-rows .kv-row .v { display: flex; align-items: center; gap: 8px; min-width: 0; }
+html:root:root .badge-rows .kv-row .v > code { flex: 1 1 auto; min-width: 0; }
+html:root:root .badge-rows .kv-row:last-child { border-bottom: 0; }
+@media (min-width: 768px) { html:root:root .obs-bar > :is(.obs-filters, form, .dd) { margin-block: 0; align-self: center; } }
+/* Phone service rows: the platform tag goes under the name instead of being cut off beside it. */
+@media (max-width: 767px) {
+  html:root:root .obs-svc { grid-template-columns: minmax(84px, 1fr) auto minmax(0, auto); }
+  html:root:root .obs-svc-name > .pill { display: table; margin-top: 4px; }
+  html:root:root[dir="rtl"] .obs-svc-name > .pill { margin-left: auto; margin-right: 0; }
+  html:root:root .obs-svc-state .pill.plain { white-space: normal; text-align: center; }
 }

@@ -49,12 +49,12 @@ Exceeding the limit returns HTTP 429 with `Retry-After: 1`. Repeated rate-limit 
 
 ```bash
 pmcluster credentials list                 # all managed bootstrap passwords
-pmcluster credentials show openobserve_admin  # show a specific one
+pmcluster credentials show observability_admin  # show a specific one
 pmcluster credentials show edge_admin      # the operator console login password
-pmcluster credentials rotate openobserve_admin # generate + apply a new password
+pmcluster credentials rotate observability_admin # generate + apply a new password
 ```
 
-Managed credentials: `traefik_dashboard`, `openobserve_admin`, `edge_admin`, `edge_ui_secret`, `edge_api_token`, `sso_cookie_secret` (SSO only). Edge credentials are persisted by the console on first boot, so `rotate` refuses them.
+Managed credentials: `traefik_dashboard`, `observability_admin`, `edge_admin`, `edge_ui_secret`, `edge_api_token`, `sso_cookie_secret` (SSO only). Edge credentials are persisted by the console on first boot, so `rotate` refuses them.
 
 To extract just the password value: `pmcluster credentials show edge_admin | awk -F": *" '/^password/{print $2}'`.
 

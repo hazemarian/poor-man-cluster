@@ -36,7 +36,7 @@
           <tr>
             <th>{{T "backupbrowse.col_path"}}</th>
             <th>{{T "backupbrowse.col_kind"}}</th>
-            <th>{{T "backupbrowse.col_size"}}</th>
+            <th class="num">{{T "backupbrowse.col_size"}}</th>
           </tr>
         </thead>
         <tbody>
@@ -78,7 +78,7 @@
         <div class="kv-row">
           <span class="k">{{T "backupbrowse.restore_volume"}}</span>
           <span class="v">
-            <input class="finput mono" type="text" name="volume" placeholder="db_data" value="" />
+            <input class="finput mono" type="text" name="volume" placeholder="db_data" value="" dir="ltr" aria-label="{{T "backupbrowse.restore_volume"}}" />
           </span>
         </div>
         <div class="kv-row">

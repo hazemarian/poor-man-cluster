@@ -53,6 +53,7 @@ func init() {
 		"nodes.demote_confirm":           "إزالة {0} من عقد التخزين؟ يجب نقل الحزم ذات الحالة المثبّتة عليها أولًا.",
 		"services.restart_confirm":       "إعادة تشغيل {0}؟ يستبدل Docker مهامها واحدة تلو الأخرى، فتواصل النسخ الأخرى تقديم الخدمة.",
 		"services.image_stale":           "الصورة عمرها {0} يومًا — تشغّل هذه العقدة صورة قديمة من الذاكرة المؤقتة (هل مفاتيح السجل مفقودة؟)",
+		"services.image_age":             "عمر الصورة بالأيام: {0}",
 		"services.update_paused_hint":    "التحديث متوقف — فشلت مهمة؛ راجع تبويب المهام",
 		"services.foot_replicas":         "تُعرض النسخ بصيغة «قيد التشغيل / المطلوب».",
 		"services.no_stack":              "دون حزمة",
@@ -204,6 +205,7 @@ func init() {
 		"err.backup_platform_offsite":      "كُتب الأرشيف لكن لا توجد وجهة خارجية مُهيّأة، فلم تغادر نقطة الاستعادة هذا الخادم.",
 		"backups.stats_last_verified":      "آخر نسخة احتياطية موثّقة",
 		"backups.stats_last_verified_foot": "عدد الأيام منذ آخر نسخة احتياطية موثّقة: {0}",
+		"backups.today":                    "اليوم",
 		"backups.stats_last_verified_none": "لا يوجد تشغيل ناجح مسجّل بعد",
 		"backups.stats_schedule":           "الجدولة",
 		"backups.stats_schedule_value":     "عند الطلب",
@@ -331,5 +333,11 @@ func init() {
 		"terminal.closed":       "أُغلقت الجلسة.",
 		"terminal.failed":       "تعذّر بدء جلسة الطرفية.",
 		"terminal.load_failed":  "تعذّر تحميل محرك الطرفية.",
+	})
+
+	registerPlural(AR, "plural.files", PluralForms{
+		Zero: "لا توجد ملفات", One: "ملف واحد",
+		TwoNom: "ملفان", TwoObl: "ملفين",
+		Few: "{n} ملفات", Many: "{n} ملفًا", Other: "{n} ملف",
 	})
 }

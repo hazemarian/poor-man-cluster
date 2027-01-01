@@ -71,7 +71,7 @@ func applyBanner(t *testing.T, body string) string {
 	if anchor < 0 {
 		t.Fatalf("overview body has no apply-warnings banner:\n%s", body)
 	}
-	start := strings.LastIndex(body[:anchor], `<div class="banner warn">`)
+	start := strings.LastIndex(body[:anchor], `<div class="banner warn`)
 	if start < 0 {
 		t.Fatalf("apply-warnings banner has no banner container:\n%s", body[anchor:])
 	}

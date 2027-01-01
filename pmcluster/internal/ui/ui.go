@@ -175,6 +175,10 @@ func (a *App) Mount(engine *gin.Engine) {
 	// Console assets are public: the sign-in screen needs the stylesheet and
 	// the font stack before a session exists.
 	engine.GET(views.StaticBase+"/*filepath", middleware.Gzip(), views.StaticHandler())
+	// PWA entry points are public too: the manifest and the worker must be
+	// reachable before anyone signs in, and the worker is scoped to /web/.
+	engine.GET(views.ManifestPath, views.ManifestHandler())
+	engine.GET(views.ServiceWorkerPath, views.ServiceWorkerHandler())
 	// Language switch. Public, so it also works from the sign-in screen, and
 	// the target is constrained to the console to avoid an open redirect.
 	engine.GET(WebBase+"/lang/:code", func(c *gin.Context) {

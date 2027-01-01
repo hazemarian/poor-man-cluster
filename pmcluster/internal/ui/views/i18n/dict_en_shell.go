@@ -103,6 +103,7 @@ func init() {
 		"common.yes":         "Yes",
 		"common.no":          "No",
 		"common.loading":     "Loading…",
+		"common.offline":     "You're offline. Reconnect and try again.",
 		"common.saving":      "Saving…",
 		"common.working":     "Working…",
 		"common.last_run":    "Last run",
@@ -177,7 +178,7 @@ func init() {
 
 		// swarm / cluster vocabulary
 		"cluster.state":              "Cluster status",
-		"cluster.quorum_small_title": "{0} manager(s): this cluster cannot survive a loss",
+		"cluster.quorum_small_title": "Managers: {0}. This cluster cannot survive losing one",
 		"cluster.quorum_small_body":  "Quorum needs more than half of the managers. At this size one node failing takes the whole control plane with it — the console, deploys and backups. Three managers is the smallest safe count.",
 		"cluster.quorum":             "Quorum {0}/{1}",
 		"cluster.nodes":              "Nodes",
@@ -189,6 +190,7 @@ func init() {
 		"cluster.engine":             "Engine",
 		"cluster.daemon":             "Daemon",
 		"cluster.docker":             "Container runtime",
+		"cluster.capacity_all":       "Across all nodes",
 		"cluster.capacity":           "Capacity",
 		"cluster.unreachable_hint":   "Cluster state is unavailable because the container runtime did not answer.",
 		"cluster.unknown_hint":       "This value is not known yet — it is not zero.",

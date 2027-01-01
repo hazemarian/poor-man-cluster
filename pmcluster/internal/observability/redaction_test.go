@@ -49,3 +49,31 @@ func TestISODatesInBodiesSurvivePhoneRedaction(t *testing.T) {
 		t.Fatalf("phone numbers must stay redacted: %s", got)
 	}
 }
+
+// Status codes, byte counts, durations and ids are what an operator opens a log
+// for. The old pattern masked any run of nine digits, spaces and dots.
+func TestLogNumbersAreNotPhones(t *testing.T) {
+	r := Redactor{}
+	for _, line := range []string{
+		`"GET /orders HTTP/1.1" 200 5123 0.004 1733`,
+		`250 2.0.0 OK 1733998800 smtp`,
+		`order 100200300400 shipped`,
+		`took 1234567 ns, 98304 65536 bytes`,
+		`unix 1767225600`,
+		`trace a0912345678 pid 00012345`,
+		`2026-12-24 10:11:12 503 0.120`,
+		`10:11:12 +0300 200 5123 88`,
+	} {
+		if got := r.Text(line); got != line {
+			t.Errorf("log line was masked:\n in  %s\n out %s", line, got)
+		}
+	}
+	for _, line := range []string{
+		"call +963 933 123 456", "call +963933123456", "call 0933123456", "call 0933 123 456",
+		"call (555) 123-4567", "call 555-123-4567", "phone=00963933123456", "+1 (555) 123-4567",
+	} {
+		if got := r.Text(line); !strings.Contains(got, "<PHONE>") || strings.ContainsAny(got, "0123456789") {
+			t.Errorf("phone number survived: %q -> %q", line, got)
+		}
+	}
+}

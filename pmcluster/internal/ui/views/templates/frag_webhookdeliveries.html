@@ -76,5 +76,5 @@
 
 {{define "webhookdeliveries_action2"}}<a class="btn btn-sm" href="/web/webhooks" hx-get="/web/webhooks" hx-target="#view" hx-push-url="true" data-tip="{{T "webhooks.secret_endpoint"}}">{{icon "webhooks"}}<span>{{T "webhooks.secret_endpoint"}}</span></a>{{end}}
 
-{{define "webhookdeliveries_pactions"}}{{if .Deliveries}}<span class="pill plain"><i class="dot"></i>{{P (len .Deliveries) "plural.webhooks"}}</span>
+{{define "webhookdeliveries_pactions"}}{{if .Deliveries}}<span class="pill plain"><i class="dot"></i>{{N (len .Deliveries)}}</span>
       {{else}}<span class="pill plain"><i class="dot"></i>{{T "common.none"}}</span>{{end}}{{end}}

@@ -60,7 +60,7 @@
               {{if .Stale}}<span class="pill warn"><i class="dot"></i>{{T "backups.stale_pill"}}</span>{{end}}
             </td>
             <td>
-              {{if .HasLastAt}}{{ts .LastAt}} <span class="muted">{{TF "backups.stats_last_verified_foot" (N .AgeDays)}}</span>
+              {{if .HasLastAt}}{{ts .LastAt}} <span class="muted">{{if .AgeDays}}{{TF "backups.stats_last_verified_foot" (N .AgeDays)}}{{else}}{{T "backups.today"}}{{end}}</span>
               {{else}}<span class="muted">{{T "backups.age_unknown"}}</span>{{end}}
             </td>
             <td>
@@ -80,7 +80,7 @@
         <div class="kv-row"><span class="k">{{T "backups.coverage_col_state"}}</span><span class="v"><span class="pill {{.Pill}}"><i class="dot"></i>{{T .StateKey}}</span>{{if .Stale}} <span class="pill warn"><i class="dot"></i>{{T "backups.stale_pill"}}</span>{{end}}</span></div>
         <div class="kv-row"><span class="k">{{T "backups.coverage_col_current"}}</span><span class="v num">{{N .Current}}</span></div>
         <div class="kv-row"><span class="k">{{T "backups.coverage_col_last"}}</span><span class="v num">{{if .HasLast}}{{N0 .LastRevision}}{{else}}{{T "backups.age_unknown"}}{{end}}</span></div>
-        <div class="kv-row"><span class="k">{{T "backups.coverage_col_at"}}</span><span class="v">{{if .HasLastAt}}{{ts .LastAt}} <span class="muted">{{TF "backups.stats_last_verified_foot" (N .AgeDays)}}</span>{{else}}<span class="muted">{{T "backups.age_unknown"}}</span>{{end}}</span></div>
+        <div class="kv-row"><span class="k">{{T "backups.coverage_col_at"}}</span><span class="v">{{if .HasLastAt}}{{ts .LastAt}} <span class="muted">{{if .AgeDays}}{{TF "backups.stats_last_verified_foot" (N .AgeDays)}}{{else}}{{T "backups.today"}}{{end}}</span>{{else}}<span class="muted">{{T "backups.age_unknown"}}</span>{{end}}</span></div>
         <div class="action-bar">
           <a class="btn btn-sm" href="/web/stacks/{{.Stack}}" hx-get="/web/stacks/{{.Stack}}" hx-target="#view" hx-push-url="true" data-tip="{{T "backups.stack_link"}}">{{icon "stacks"}}<span>{{T "backups.stack_link"}}</span></a>
         </div>
@@ -211,7 +211,7 @@
 {{define "backups_cls"}}{{if not .RunsKnown}} is-unknown{{end}}{{end}}
 
 {{define "backups_value"}}{{if not .RunsKnown}}{{T "common.unavailable"}}
-      {{else if .HasLastVerified}}{{TF "backups.stats_last_verified_foot" (N .LastVerifiedDays)}}
+      {{else if .HasLastVerified}}{{if .LastVerifiedDays}}{{TF "backups.stats_last_verified_foot" (N .LastVerifiedDays)}}{{else}}{{T "backups.today"}}{{end}}
       {{else}}{{T "backups.coverage_none"}}{{end}}{{end}}
 
 {{define "backups_foot"}}{{if .RunsKnown}}{{if not .HasLastVerified}}{{T "backups.stats_last_verified_none"}}{{end}}{{end}}{{end}}

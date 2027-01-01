@@ -69,6 +69,17 @@ type overviewData struct {
 	// (a template cannot call `if` as an argument, so the model carries the answer).
 	HealthTone string
 
+	// Failing are the services running fewer replicas than asked, or whose update
+	// swarm stopped. Empty also when the list could not be read: the page then
+	// says nothing rather than claiming health.
+	Failing []serviceRow
+
+	// CapacityKnown is true when every node reported a sample, so the CPU and
+	// memory figures are the cluster's and not only this host's.
+	CapacityKnown bool
+	TotalCores    int
+	TotalMemBytes int64
+
 	InfoKnown  bool
 	NodesKnown bool
 	ErrKey     string
@@ -114,9 +125,11 @@ func (c Overview) Fragment(g *gin.Context) {
 		errS     error
 		checks   []pmapi.DoctorCheck
 		errD     error
+		svcs     []pmapi.Service
+		errSv    error
 	)
 	var wg sync.WaitGroup
-	wg.Add(7)
+	wg.Add(8)
 	go func() { defer wg.Done(); me, err = c.API.Me(ctx) }()
 	go func() { defer wg.Done(); info, errI = c.API.ClusterInfo(ctx) }()
 	go func() { defer wg.Done(); versions, errV = c.API.Versions(ctx) }()
@@ -124,6 +137,7 @@ func (c Overview) Fragment(g *gin.Context) {
 	go func() { defer wg.Done(); nodes, errN = c.API.Nodes(ctx) }()
 	go func() { defer wg.Done(); stat, errS = c.API.NodeStats(ctx) }()
 	go func() { defer wg.Done(); checks, errD = c.API.Doctor(ctx) }()
+	go func() { defer wg.Done(); svcs, errSv = c.API.ListServices(ctx, "") }()
 	wg.Wait()
 
 	if err == nil && me != nil {
@@ -172,6 +186,10 @@ func (c Overview) Fragment(g *gin.Context) {
 		for _, s := range stat {
 			d.NodeStats = append(d.NodeStats, newNodeStatModel(s, now))
 		}
+		d.TotalCores, d.TotalMemBytes, d.CapacityKnown = clusterCapacity(d.Nodes, stat)
+	}
+	if errSv == nil {
+		d.Failing = failingServices(svcs)
 	}
 
 	switch {
@@ -183,6 +201,48 @@ func (c Overview) Fragment(g *gin.Context) {
 		d.ErrKey, d.ErrRaw = "err.nodes", errN.Error()
 	}
 	c.Views.Fragment(g, "overview", d)
+}
+
+// failingLimit is how many failing services the overview names before it links
+// to the full list.
+const failingLimit = 6
+
+// FailingShown is the part of Failing the overview names.
+func (d overviewData) FailingShown() []serviceRow {
+	return d.Failing[:min(len(d.Failing), failingLimit)]
+}
+
+// FailingMore is how many failing services are left to the services page.
+func (d overviewData) FailingMore() int { return len(d.Failing) - len(d.FailingShown()) }
+
+// failingServices keeps the services an operator has to act on. A one-shot job
+// that finished and a service scaled to zero are not failures.
+func failingServices(svcs []pmapi.Service) []serviceRow {
+	var rows []serviceRow
+	for _, s := range svcs {
+		if row := newServiceRow(s); row.PausedUpdate || (row.Short && !row.Complete) {
+			rows = append(rows, row)
+		}
+	}
+	return rows
+}
+
+// clusterCapacity sums cores and memory over the nodes. It reports false unless
+// every listed node has a sample: a partial sum would look like a smaller cluster.
+func clusterCapacity(nodes []nodeModel, stats []pmapi.NodeStat) (cores int, memBytes int64, known bool) {
+	byHost := make(map[string]pmapi.NodeStat, len(stats))
+	for _, s := range stats {
+		byHost[s.Hostname] = s
+	}
+	for _, n := range nodes {
+		s, ok := byHost[n.Hostname]
+		if !ok || s.Cores == 0 || s.MemTotalMB == 0 {
+			return 0, 0, false
+		}
+		cores += s.Cores
+		memBytes += s.MemTotalMB << 20
+	}
+	return cores, memBytes, len(nodes) > 0
 }
 
 // versionModel is one manager running a different binary version.

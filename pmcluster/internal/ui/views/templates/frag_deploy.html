@@ -247,7 +247,7 @@
     <div class="stat-f">{{T "deploy.st_revision_foot"}}</div>
     {{else}}
     <div class="stat-v">—</div>
-    <div class="stat-f">{{T "deploy.st_unknown_foot"}}</div>
+    <div class="stat-f">{{if and .StacksKnown (not .TargetNamed)}}{{T "deploy.st_unnamed_foot"}}{{else if and .StacksKnown .TargetKnown}}{{T "deploy.st_revision_new_foot"}}{{else}}{{T "deploy.st_unknown_foot"}}{{end}}</div>
     {{end}}{{end}}
 
 {{define "deploy_scls3"}} {{if or (not .TargetKnown) (not .Target)}} is-unknown{{end}}{{end}}
@@ -257,7 +257,7 @@
     <div class="stat-f">{{T "deploy.st_updated_foot"}}</div>
     {{else}}
     <div class="stat-v">—</div>
-    <div class="stat-f">{{T "deploy.st_unknown_foot"}}</div>
+    <div class="stat-f">{{if and .StacksKnown (not .TargetNamed)}}{{T "deploy.st_unnamed_foot"}}{{else if and .StacksKnown .TargetKnown}}{{T "deploy.st_revision_new_foot"}}{{else}}{{T "deploy.st_unknown_foot"}}{{end}}</div>
     {{end}}{{end}}
 
 {{define "deploy_scls4"}} {{if not .StacksKnown}} is-unknown{{end}}{{end}}
